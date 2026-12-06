@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Artifact Drive — Technical Architecture & API Spec</title>
+  <style>
+    :root {
+      --bg-canvas: #F8FAFC;
+      --bg-dot: #CBD5E1;
+      --surface: #FFFFFF;
+      --surface-2: #F1F5F9;
+      --border: #E2E8F0;
+      --border-strong: #CBD5E1;
+      --text-primary: #0F172A;
+      --text-body: #334155;
+      --text-muted: #64748B;
+      --cyan: #0284C7;
+      --purple: #6D28D9;
+      --emerald: #059669;
+      --amber: #D97706;
+      --rose: #E11D48;
+      --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", "Fira Code", Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background-color: var(--bg-canvas);
+      background-image: radial-gradient(var(--bg-dot) 1.2px, transparent 1.2px);
+      background-size: 20px 20px;
+      color: var(--text-primary);
+      overflow: hidden;
+      height: 100vh;
+      line-height: 1.45;
+    }
+
+    .canvas-stage {
+      width: 1640px;
+      padding: 36px 40px 140px;
+      transform-origin: 0 0;
+      will-change: transform;
+      cursor: grab;
+      user-select: none;
+    }
+    .canvas-stage.panning { cursor: grabbing; }
+
+    body.fixed-mode {
+      overflow: auto;
+      height: auto;
+      background-position: 0 0 !important;
+      background-size: 20px 20px !important;
+    }
+    body.fixed-mode .canvas-stage {
+      transform: none !important;
+      margin: 0 auto;
+      cursor: default;
+      user-select: text;
+    }
+
+    code, pre, .mono {
+      font-family: var(--font-mono);
+    }
+
+    /* Header */
+    .tech-header {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-top: 3px solid var(--cyan);
+      border-radius: 12px;
+      padding: 22px 26px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+
+    .tag-line {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--cyan);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      padding: 3px 10px;
+      border-radius: 6px;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      margin: 0 0 14px;
+      font-size: 13.5px;
+      color: var(--text-body);
+      max-width: 760px;
+    }
+
+    .nav-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .nav-pill {
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      color: var(--text-body);
+      padding: 5px 12px;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .nav-pill:hover {
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(120px, 1fr));
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .kpi-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .kpi-label { font-size: 10.5px; font-family: var(--font-mono); color: var(--text-muted); text-transform: uppercase; }
+    .kpi-value { font-size: 15px; font-weight: 700; font-family: var(--font-mono); margin-top: 3px; color: var(--text-primary); }
+
+    /* Section Frame */
+    .diagram-frame {
+      background: rgba(255, 255, 255, 0.82);
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      padding: 26px 28px;
+      margin-bottom: 24px;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+    }
+
+    .frame-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .frame-title h2 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      text-transform: uppercase;
+      font-family: var(--font-mono);
+      color: var(--text-primary);
+    }
+    .frame-badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--purple);
+      background: rgba(167, 139, 250, 0.12);
+      border: 1px solid rgba(167, 139, 250, 0.25);
+      padding: 3px 9px;
+      border-radius: 6px;
+    }
+
+    /* Flow Board */
+    .flow-board {
+      position: relative;
+      width: 1500px;
+      height: 410px;
+    }
+    .flow-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      overflow: visible;
+    }
+
+    .node {
+      position: absolute;
+      width: 268px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-top: 3px solid var(--cyan);
+      border-radius: 10px;
+      padding: 14px 16px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+    }
+    .node--purple { border-top-color: var(--purple); }
+    .node--amber { border-top-color: var(--amber); }
+    .node--emerald { border-top-color: var(--emerald); }
+
+    .node-title {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      margin: 0 0 6px;
+      color: var(--text-primary);
+    }
+    .node-desc {
+      margin: 0 0 10px;
+      font-size: 12px;
+      color: var(--text-body);
+    }
+    .node-path {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--cyan);
+      background: rgba(56, 189, 248, 0.1);
+      padding: 2px 7px;
+      border-radius: 4px;
+    }
+
+    /* Technical Notes (replacing cutesy post-its) */
+    .tech-note {
+      position: absolute;
+      width: 268px;
+      background: #FFFFFF;
+      border: 1px solid var(--border-strong);
+      border-left: 3px solid var(--amber);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 11.5px;
+      color: var(--text-body);
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+    }
+    .tech-note--cyan { border-left-color: var(--cyan); }
+    .tech-note--purple { border-left-color: var(--purple); }
+    .tech-note--emerald { border-left-color: var(--emerald); }
+
+    .tech-note-title {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-primary);
+      margin-bottom: 6px;
+    }
+    .tech-note ul {
+      margin: 0;
+      padding-left: 15px;
+    }
+    .tech-note li { margin-bottom: 4px; }
+    .tech-note code {
+      color: var(--cyan);
+      background: rgba(56, 189, 248, 0.08);
+      padding: 1px 4px;
+      border-radius: 3px;
+      font-size: 10.5px;
+    }
+
+    /* Endpoints & Database Grid */
+    .spec-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 20px;
+    }
+
+    .panel {
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 18px 20px;
+    }
+    .panel h3 {
+      margin: 0 0 14px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--cyan);
+    }
+
+    .endpoint-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .ep-row {
+      display: grid;
+      grid-template-columns: 72px 230px 1fr;
+      gap: 12px;
+      align-items: center;
+      padding: 8px 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 12px;
+    }
+    .method {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 800;
+      text-align: center;
+      padding: 3px 6px;
+      border-radius: 4px;
+    }
+    .m-get { background: #DCFCE7; color: #047857; }
+    .m-post { background: #E0F2FE; color: #0369A1; }
+    .m-patch { background: #FEF3C7; color: #B45309; }
+    .m-del { background: #FFE4E6; color: #BE123C; }
+
+    .ep-path {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-primary);
+    }
+    .ep-desc {
+      color: var(--text-body);
+      font-size: 11.5px;
+    }
+
+    /* Schema Tables */
+    .schema-block {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+    .schema-block:last-child { margin-bottom: 0; }
+    .schema-name {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--purple);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .schema-cols {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-body);
+      line-height: 1.6;
+    }
+    .pk { color: var(--amber); }
+    .fk { color: var(--cyan); }
+
+    /* Floating Bar */
+    .figma-bar {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(10px);
+      color: #FFFFFF;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 9999px;
+      padding: 6px 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.25);
+      z-index: 100;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .figma-bar button {
+      background: rgba(255, 255, 255, 0.1);
+      color: #FFFFFF;
+      border: none;
+      border-radius: 9999px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .figma-bar button:hover { background: var(--cyan); color: #FFFFFF; }
+    .zoom-label { min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; font-family: var(--font-mono); color: #E2E8F0; }
+  </style>
+</head>
+<body>
+  <div class="canvas-stage" id="canvasStage">
+    <!-- Header -->
+    <section class="tech-header" id="header">
+      <div>
+        <div class="tag-line">SYSTEM ARCHITECTURE SPEC • ARTIFACT-DRIVE-APP</div>
+        <h1>Artifact Drive — Arquitetura, API REST & Banco SQLite</h1>
+        <p class="subtitle">Documentação técnica do sistema implementado: frontend React (Vite :5173), API REST Express (:3001), persistência relacional em SQLite (<code>sql.js</code>) e storage físico em disco para artefatos <code>.html</code> e <code>.md</code>.</p>
+        <div class="nav-pills">
+          <button class="nav-pill" onclick="jumpTo('header')">01. Overview</button>
+          <button class="nav-pill" onclick="jumpTo('fluxo')">02. Pipeline & Regras</button>
+          <button class="nav-pill" onclick="jumpTo('api-db')">03. Endpoints & SQLite Schema</button>
+        </div>
+      </div>
+
+      <div class="kpis">
+        <div class="kpi-card">
+          <div class="kpi-label">Frontend</div>
+          <div class="kpi-value">React 18 :5173</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Backend</div>
+          <div class="kpi-value">Express :3001</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Database</div>
+          <div class="kpi-value">SQLite (5 tbl)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Endpoints</div>
+          <div class="kpi-value">9 Rotas REST</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Fluxo Técnico + Regras -->
+    <section class="diagram-frame" id="fluxo">
+      <div class="frame-title">
+        <h2>02. Fluxo de Execução & Regras Implementadas</h2>
+        <span class="frame-badge">Drag Botão Esq/Meio • Ctrl+Scroll Zoom</span>
+      </div>
+
+      <div class="flow-board">
+        <svg class="flow-svg" viewBox="0 0 1500 410">
+          <defs>
+            <marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,1 L7,4 L0,7 Z" fill="#38BDF8" />
+            </marker>
+          </defs>
+          <path d="M 268 74 L 304 74" fill="none" stroke="#38BDF8" stroke-width="2" marker-end="url(#arr)" />
+          <path d="M 576 74 L 612 74" fill="none" stroke="#38BDF8" stroke-width="2" marker-end="url(#arr)" />
+          <path d="M 884 74 L 920 74" fill="none" stroke="#38BDF8" stroke-width="2" marker-end="url(#arr)" />
+          <path d="M 1192 74 L 1228 74" fill="none" stroke="#38BDF8" stroke-width="2" marker-end="url(#arr)" />
+
+          <path d="M 134 148 L 134 188" fill="none" stroke="#334155" stroke-width="1.5" stroke-dasharray="4 4" />
+          <path d="M 442 148 L 442 188" fill="none" stroke="#334155" stroke-width="1.5" stroke-dasharray="4 4" />
+          <path d="M 750 148 L 750 188" fill="none" stroke="#334155" stroke-width="1.5" stroke-dasharray="4 4" />
+          <path d="M 1058 148 L 1058 188" fill="none" stroke="#334155" stroke-width="1.5" stroke-dasharray="4 4" />
+          <path d="M 1366 148 L 1366 188" fill="none" stroke="#334155" stroke-width="1.5" stroke-dasharray="4 4" />
+        </svg>
+
+        <!-- Nodes -->
+        <div class="node" style="left: 0; top: 12px;">
+          <div class="node-title">1. React UI + Drag & Drop</div>
+          <p class="node-desc">Upload múltiplo (<code>Files</code>) e DnD interno (<code>application/x-artifact-id</code>).</p>
+          <span class="node-path">frontend/src/App.jsx</span>
+        </div>
+
+        <div class="node node--purple" style="left: 308px; top: 12px;">
+          <div class="node-title">2. Vite Proxy (/api)</div>
+          <p class="node-desc">Redireciona chamadas <code>/api/*</code> do cliente React para <code>localhost:3001</code>.</p>
+          <span class="node-path">frontend/vite.config.js</span>
+        </div>
+
+        <div class="node node--amber" style="left: 616px; top: 12px;">
+          <div class="node-title">3. Express + Multer</div>
+          <p class="node-desc">Recebe multipart até 10MB, JSON e executa heurística de sugestão de pasta.</p>
+          <span class="node-path">backend/src/server.js</span>
+        </div>
+
+        <div class="node node--emerald" style="left: 924px; top: 12px;">
+          <div class="node-title">4. SQLite (sql.js)</div>
+          <p class="node-desc">Queries parametrizadas com FKs e persistência binária automática em disco.</p>
+          <span class="node-path">backend/data/artifact-drive.sqlite</span>
+        </div>
+
+        <div class="node" style="left: 1232px; top: 12px;">
+          <div class="node-title">5. Disk Storage</div>
+          <p class="node-desc">Conteúdo bruto <code>.html</code> e <code>.md</code> salvo como arquivo físico indexado por <code>storage_key</code>.</p>
+          <span class="node-path">backend/storage/{id}.{ext}</span>
+        </div>
+
+        <!-- Technical Notes -->
+        <div class="tech-note tech-note--cyan" style="left: 0; top: 190px;">
+          <div class="tech-note-title">Regras de Frontend & DS</div>
+          <ul>
+            <li>Cards 16:10 com <code>iframe sandbox="allow-scripts"</code> escalado em <code>0.28x</code>.</li>
+            <li>Pastas estilo Drive aceitam drop direto e exibem contagem em tempo real.</li>
+            <li>Breadcrumb aceita drop para retornar artefato à pasta pai ou raiz.</li>
+          </ul>
+        </div>
+
+        <div class="tech-note tech-note--purple" style="left: 308px; top: 190px;">
+          <div class="tech-note-title">Regra: Juntar = Pasta</div>
+          <ul>
+            <li>Card sobre Card dispara <code>POST /api/folders/suggest</code>.</li>
+            <li><code>suggestFolderName()</code> remove stopwords e busca interseção nos títulos.</li>
+            <li>Modal pré-preenchido confirma criação via <code>POST /api/folders/group</code>.</li>
+          </ul>
+        </div>
+
+        <div class="tech-note" style="left: 616px; top: 190px;">
+          <div class="tech-note-title">Regras de Backend</div>
+          <ul>
+            <li><code>extractTitle()</code> usa filename ou primeiro <code># H1</code> do Markdown.</li>
+            <li><code>extractSnippet()</code> extrai até 8 linhas (MD) ou 300 chars (HTML).</li>
+            <li>Delete de pasta preserva filhos movendo para <code>parent_id</code>.</li>
+          </ul>
+        </div>
+
+        <div class="tech-note tech-note--emerald" style="left: 924px; top: 190px;">
+          <div class="tech-note-title">Regras de Banco</div>
+          <ul>
+            <li><code>PRAGMA foreign_keys = ON</code> com <code>ON DELETE CASCADE</code> em projeto.</li>
+            <li><code>artifacts.type</code> restrito via <code>CHECK(type IN ('html','md'))</code>.</li>
+            <li><code>persistDb()</code> exporta o buffer SQLite após cada mutação.</li>
+          </ul>
+        </div>
+
+        <div class="tech-note tech-note--cyan" style="left: 1232px; top: 190px;">
+          <div class="tech-note-title">Viewer & Segurança</div>
+          <ul>
+            <li>HTML abre em <code>iframe</code> isolado via <code>srcDoc</code>.</li>
+            <li>Markdown possui parser dedicado + toggle para código bruto.</li>
+            <li>Reclassificação de projeto via <code>PATCH /api/artifacts/:id</code>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Endpoints + Database Schema -->
+    <section class="diagram-frame" id="api-db">
+      <div class="frame-title">
+        <h2>03. Contrato de API (Endpoints) & Schema SQLite</h2>
+        <span class="frame-badge">Base URL: http://localhost:3001/api</span>
+      </div>
+
+      <div class="spec-grid">
+        <!-- Endpoints -->
+        <div class="panel">
+          <h3>Endpoints Implementados (server.js)</h3>
+          <div class="endpoint-list">
+            <div class="ep-row">
+              <span class="method m-get">GET</span>
+              <span class="ep-path">/api/workspace</span>
+              <span class="ep-desc">Retorna <code>projects</code>, <code>folders</code> e <code>artifacts</code> (com <code>content</code> lido do storage).</span>
+            </div>
+            <div class="ep-row">
+              <span class="method m-post">POST</span>
+              <span class="ep-path">/api/projects</span>
+              <span class="ep-desc">Cria projeto (<code>name</code>, <code>color</code>).</span>
+            </div>
+            <div class="ep-row">
+              <span class="method m-post">POST</span>
+              <span class="ep-path">/api/folders</span>
+              <span class="ep-desc">Cria pasta (<code>project_id</code>, <code>parent_id</code>, <code>name</code>, <code>color</code>).</span>
+            </div>
+            <div class="ep-row">
+              <span class="method m-post">POST</span>
+              <span class="ep-path">/api/folders/suggest</span>
+              <span class="ep-desc">Recebe <code>titles[]</code> e retorna <code>{ suggestedName }</code>.</span>
+            </div>
+            <div class="ep-row">
+              <span class="method m-post">POST</span>
+              <span class="ep-path">/api/folders/group</span>
+              <span class="ep-desc">Cria pasta e move <code>artifactIds[]</code> para dentro dela.</span>
+            </div>
+            <div class="ep-row">
+              <span class="method m-post">POST</span>
+              <span class="ep-path">/api/artifacts/batch</span>
+              <span class="ep-desc">Upload multipart (<code>files[]</code>) ou criação JSON; grava arquivo em <code>storage/</code>.</span>
+            </div>
+            <div class="ep-row">
+              <span class="method m-patch">PATCH</span>
+              <span class="ep-path">/api/artifacts/:id</span>
+              <span class="ep-desc">Atualiza <code>folder_id</code>, <code>project_id</code> ou <code>title</code>.</span>
+            </div>
+            <div class="ep-row">
+              <span class="method m-del">DELETE</span>
+              <span class="ep-path">/api/artifacts/:id</span>
+              <span class="ep-desc">Remove registro no SQLite e apaga arquivo físico em <code>storage/</code>.</span>
+            </div>
+            <div class="ep-row">
+              <span class="method m-del">DELETE</span>
+              <span class="ep-path">/api/folders/:id</span>
+              <span class="ep-desc">Remove pasta e promove filhos para <code>parent_id</code>.</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Database Schema -->
+        <div class="panel">
+          <h3>Banco de Dados SQLite (db.js)</h3>
+
+          <div class="schema-block">
+            <div class="schema-name"><span>projects</span><span>PK: id</span></div>
+            <div class="schema-cols">
+              <span class="pk">id TEXT PK</span>, name TEXT NOT NULL, color TEXT DEFAULT '#E63888', created_at TEXT NOT NULL
+            </div>
+          </div>
+
+          <div class="schema-block">
+            <div class="schema-name"><span>folders</span><span>PK: id • FK: project_id</span></div>
+            <div class="schema-cols">
+              <span class="pk">id TEXT PK</span>, <span class="fk">project_id TEXT FK</span>, parent_id TEXT (nullable), name TEXT NOT NULL, color TEXT DEFAULT '#1A73E8', created_at TEXT NOT NULL
+            </div>
+          </div>
+
+          <div class="schema-block">
+            <div class="schema-name"><span>artifacts</span><span>PK: id • FK: project_id</span></div>
+            <div class="schema-cols">
+              <span class="pk">id TEXT PK</span>, <span class="fk">project_id TEXT FK</span>, folder_id TEXT (nullable), type TEXT CHECK('html'|'md'), title TEXT NOT NULL, storage_key TEXT NOT NULL, snippet TEXT, updated_at TEXT NOT NULL
+            </div>
+          </div>
+
+          <div class="schema-block">
+            <div class="schema-name"><span>tags &amp; artifact_tags</span><span>N:N Classification</span></div>
+            <div class="schema-cols">
+              <strong>tags:</strong> <span class="pk">id TEXT PK</span>, name TEXT UNIQUE<br/>
+              <strong>artifact_tags:</strong> <span class="fk">artifact_id FK</span>, <span class="fk">tag_id FK</span> (PK composta)
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Barra Flutuante -->
+  <div class="figma-bar">
+    <button onclick="fitScreen(1640)">Fit</button>
+    <button onclick="setZoom(targetZoom / 1.15)">−</button>
+    <span class="zoom-label" id="zoomLabel">100%</span>
+    <button onclick="setZoom(targetZoom * 1.15)">+</button>
+    <button onclick="resetCanvas()">Reset</button>
+    <button id="modeBtn" onclick="toggleLayoutMode()">Fixo</button>
+  </div>
+
+  <script>
+    let zoom = 1, panX = 0, panY = 0;
+    let targetZoom = 1, targetPanX = 0, targetPanY = 0;
+    let isPanning = false, startX = 0, startY = 0;
+    let animId = null, lastTime = 0, isFixedMode = false;
+
+    function toggleLayoutMode() {
+      isFixedMode = !isFixedMode;
+      document.body.classList.toggle("fixed-mode", isFixedMode);
+      const btn = document.getElementById("modeBtn");
+      if (btn) btn.textContent = isFixedMode ? "Solto" : "Fixo";
+      if (!isFixedMode) fitScreen(1640);
+    }
+
+    const stage = document.getElementById("canvasStage");
+    const zoomLabel = document.getElementById("zoomLabel");
+
+    function clampZoom(z) { return Math.min(2.5, Math.max(0.35, z)); }
+
+    function renderTransform() {
+      stage.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${zoom})`;
+      document.body.style.backgroundPosition = `${panX}px ${panY}px`;
+      const grid = Math.max(10, 20 * zoom);
+      document.body.style.backgroundSize = `${grid}px ${grid}px`;
+      if (zoomLabel) zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
+    }
+
+    function startAnimation() {
+      if (animId) return;
+      lastTime = performance.now();
+      const tick = (now) => {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        const ease = 1 - Math.exp(-18 * dt);
+        panX += (targetPanX - panX) * ease;
+        panY += (targetPanY - panY) * ease;
+        zoom += (targetZoom - zoom) * ease;
+
+        const settled =
+          Math.abs(targetPanX - panX) < 0.05 &&
+          Math.abs(targetPanY - panY) < 0.05 &&
+          Math.abs(targetZoom - zoom) < 0.0005;
+
+        if (settled) {
+          panX = targetPanX; panY = targetPanY; zoom = targetZoom;
+          renderTransform();
+          animId = null;
+          return;
+        }
+        renderTransform();
+        animId = requestAnimationFrame(tick);
+      };
+      animId = requestAnimationFrame(tick);
+    }
+
+    function zoomAt(nextZoom, clientX = window.innerWidth / 2, clientY = window.innerHeight / 2) {
+      const clamped = clampZoom(nextZoom);
+      const ratio = clamped / targetZoom;
+      targetPanX = clientX - (clientX - targetPanX) * ratio;
+      targetPanY = clientY - (clientY - targetPanY) * ratio;
+      targetZoom = clamped;
+      startAnimation();
+    }
+
+    function setZoom(next) { zoomAt(next); }
+
+    function resetCanvas() {
+      targetZoom = 1;
+      targetPanX = Math.max(0, (window.innerWidth - stage.offsetWidth) / 2);
+      targetPanY = 0;
+      startAnimation();
+    }
+
+    function fitScreen(canvasWidth = 1640) {
+      const ratio = Math.min(1, (window.innerWidth - 48) / canvasWidth);
+      targetZoom = Math.max(0.35, ratio);
+      targetPanX = (window.innerWidth - canvasWidth * targetZoom) / 2;
+      targetPanY = 16;
+      startAnimation();
+    }
+
+    function jumpTo(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      targetZoom = 1;
+      targetPanX = Math.max(0, (window.innerWidth - stage.offsetWidth) / 2);
+      targetPanY = Math.min(0, -(el.offsetTop - 28));
+      startAnimation();
+    }
+
+    window.addEventListener("mousedown", (e) => {
+      if (isFixedMode) return;
+      if (e.button !== 0 && e.button !== 1) return;
+      if (e.button === 1) e.preventDefault();
+      if (e.button === 0 && e.target.closest("button, a, input, textarea, select")) return;
+      if (animId) { cancelAnimationFrame(animId); animId = null; }
+      targetPanX = panX; targetPanY = panY; targetZoom = zoom;
+      isPanning = true;
+      startX = e.clientX - panX;
+      startY = e.clientY - panY;
+      stage.classList.add("panning");
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!isPanning) return;
+      targetPanX = panX = e.clientX - startX;
+      targetPanY = panY = e.clientY - startY;
+      renderTransform();
+    });
+
+    function stopPan() {
+      if (!isPanning) return;
+      isPanning = false;
+      stage.classList.remove("panning");
+    }
+    window.addEventListener("mouseup", stopPan);
+    window.addEventListener("blur", stopPan);
+
+    window.addEventListener("wheel", (e) => {
+      if (isFixedMode) return;
+      e.preventDefault();
+      const mult = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
+      const dx = e.deltaX * mult;
+      const dy = e.deltaY * mult;
+      if (e.ctrlKey || e.metaKey) {
+        zoomAt(targetZoom * Math.exp(-dy * 0.0022), e.clientX, e.clientY);
+      } else if (e.shiftKey && dx === 0) {
+        targetPanX -= dy;
+        startAnimation();
+      } else {
+        targetPanX -= dx;
+        targetPanY -= dy;
+        startAnimation();
+      }
+    }, { passive: false });
+
+    window.addEventListener("DOMContentLoaded", () => {
+      const ratio = Math.min(1, (window.innerWidth - 48) / 1640);
+      zoom = targetZoom = Math.max(0.35, ratio);
+      panX = targetPanX = (window.innerWidth - 1640 * zoom) / 2;
+      panY = targetPanY = 16;
+      renderTransform();
+    });
+  </script>
+</body>
+</html>

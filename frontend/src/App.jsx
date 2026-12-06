@@ -1,0 +1,424 @@
+import React, { useEffect, useRef, useState } from "react";
+import { Search, Upload } from "lucide-react";
+import { api } from "./api";
+import Sidebar from "./components/Sidebar";
+import FolderCard from "./components/FolderCard";
+import ArtifactCard from "./components/ArtifactCard";
+import ViewerModal from "./components/ViewerModal";
+
+export default function App() {
+  const [projects, setProjects] = useState([]);
+  const [folders, setFolders] = useState([]);
+  const [artifacts, setArtifacts] = useState([]);
+  const [currentProjectId, setCurrentProjectId] = useState("all");
+  const [currentFolderId, setCurrentFolderId] = useState(null);
+  const [filter, setFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [draggedId, setDraggedId] = useState(null);
+  const [fileDragOver, setFileDragOver] = useState(false);
+
+  const [viewingArtifact, setViewingArtifact] = useState(null);
+  const [newModalOpen, setNewModalOpen] = useState(false);
+  const [newType, setNewType] = useState("folder");
+  const [newName, setNewName] = useState("");
+  const [newContent, setNewContent] = useState("");
+
+  const [projectModalOpen, setProjectModalOpen] = useState(false);
+  const [projectName, setProjectName] = useState("");
+  const [projectColor, setProjectColor] = useState("#E63888");
+
+  const [groupModal, setGroupModal] = useState(null);
+  const [groupName, setGroupName] = useState("");
+  const [toast, setToast] = useState(null);
+
+  const fileInputRef = useRef(null);
+  const toastTimerRef = useRef(null);
+
+  async function refresh() {
+    const data = await api.getWorkspace();
+    setProjects(data.projects);
+    setFolders(data.folders);
+    setArtifacts(data.artifacts);
+  }
+
+  useEffect(() => {
+    refresh().catch((e) => showToast(e.message));
+  }, []);
+
+  function showToast(msg) {
+    setToast(msg);
+    clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 4000);
+  }
+
+  function getActiveProjectId() {
+    return currentProjectId === "all" ? projects[0]?.id || "proj-1" : currentProjectId;
+  }
+
+  function getBreadcrumbPath() {
+    const path = [];
+    let curr = currentFolderId;
+    while (curr) {
+      const f = folders.find((x) => x.id === curr);
+      if (!f) break;
+      path.unshift(f);
+      curr = f.parent_id;
+    }
+    return path;
+  }
+
+  const query = search.trim().toLowerCase();
+  const visibleFolders = folders.filter((f) => {
+    if (currentProjectId !== "all" && f.project_id !== currentProjectId) return false;
+    if (filter !== "all" && filter !== "folder") return false;
+    if (query) return f.name.toLowerCase().includes(query);
+    return f.parent_id === currentFolderId;
+  });
+
+  const visibleArtifacts = artifacts.filter((a) => {
+    if (currentProjectId !== "all" && a.project_id !== currentProjectId) return false;
+    if (filter !== "all" && filter !== a.type) return false;
+    if (query) return a.title.toLowerCase().includes(query);
+    return a.folder_id === currentFolderId;
+  });
+
+  async function handleFileUpload(files) {
+    if (!files?.length) return;
+    await api.uploadFiles(files, getActiveProjectId(), currentFolderId);
+    await refresh();
+    showToast(`${files.length} arquivo(s) salvo(s) no banco`);
+  }
+
+  async function handleMoveToFolder(artifactId, folderId) {
+    const folder = folders.find((f) => f.id === folderId);
+    await api.updateArtifact(artifactId, {
+      folder_id: folderId,
+      ...(folder ? { project_id: folder.project_id } : {})
+    });
+    await refresh();
+    showToast(folder ? `Movido para "${folder.name}"` : "Movido para a raiz");
+  }
+
+  async function handleStackDrop(sourceId, targetId) {
+    const a = artifacts.find((x) => x.id === sourceId);
+    const b = artifacts.find((x) => x.id === targetId);
+    if (!a || !b) return;
+    const { suggestedName } = await api.suggestFolderName([a.title, b.title]);
+    setGroupName(suggestedName);
+    setGroupModal({ source: a, target: b });
+  }
+
+  async function confirmGroup() {
+    if (!groupModal || !groupName.trim()) return;
+    const { source, target } = groupModal;
+    await api.groupIntoFolder({
+      artifactIds: [source.id, target.id],
+      name: groupName.trim(),
+      project_id: target.project_id || getActiveProjectId(),
+      parent_id: target.folder_id ?? null
+    });
+    setGroupModal(null);
+    await refresh();
+    showToast(`Pasta "${groupName.trim()}" criada com 2 artefatos`);
+  }
+
+  async function handleCreateItem() {
+    if (!newName.trim()) return;
+    const project_id = getActiveProjectId();
+    if (newType === "folder") {
+      await api.createFolder({ project_id, parent_id: currentFolderId, name: newName.trim() });
+    } else {
+      await api.createArtifact({
+        project_id,
+        folder_id: currentFolderId,
+        type: newType,
+        title: newName.trim(),
+        content: newContent || (newType === "md" ? `# ${newName.trim()}\n\nEscreva aqui...` : "")
+      });
+    }
+    setNewModalOpen(false);
+    setNewName("");
+    setNewContent("");
+    await refresh();
+  }
+
+  async function handleCreateProject() {
+    if (!projectName.trim()) return;
+    const proj = await api.createProject(projectName.trim(), projectColor);
+    setProjectModalOpen(false);
+    setProjectName("");
+    await refresh();
+    setCurrentProjectId(proj.id);
+    setCurrentFolderId(null);
+    showToast(`Projeto "${proj.name}" criado`);
+  }
+
+  async function handleChangeProject(artifactId, projectId) {
+    await api.updateArtifact(artifactId, { project_id: projectId, folder_id: null });
+    await refresh();
+    setViewingArtifact((prev) => (prev ? { ...prev, project_id: projectId, folder_id: null } : null));
+    showToast("Projeto atualizado");
+  }
+
+  const activeProject = projects.find((p) => p.id === currentProjectId);
+
+  return (
+    <>
+      <Sidebar
+        projects={projects}
+        artifacts={artifacts}
+        currentProjectId={currentProjectId}
+        onSelectProject={(id) => {
+          setCurrentProjectId(id);
+          setCurrentFolderId(null);
+        }}
+        onOpenNew={() => setNewModalOpen(true)}
+        onOpenNewProject={() => setProjectModalOpen(true)}
+      />
+
+      <main className="main">
+        <header className="topbar">
+          <div className="search-box">
+            <Search size={16} color="#5F6368" />
+            <input
+              type="text"
+              placeholder="Pesquisar artefatos, pastas ou arquivos .md..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+
+          <button className="icon-btn" onClick={() => fileInputRef.current?.click()}>
+            <Upload size={15} />
+            Importar .html / .md
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".html,.htm,.md,.markdown"
+            multiple
+            hidden
+            onChange={(e) => handleFileUpload(e.target.files)}
+          />
+        </header>
+
+        <div
+          className="content"
+          onDragOver={(e) => {
+            if (e.dataTransfer.types.includes("Files")) {
+              e.preventDefault();
+              setFileDragOver(true);
+            }
+          }}
+          onDragLeave={() => setFileDragOver(false)}
+          onDrop={(e) => {
+            if (e.dataTransfer.files?.length) {
+              e.preventDefault();
+              setFileDragOver(false);
+              handleFileUpload(e.dataTransfer.files);
+            }
+          }}
+        >
+          <div className="filter-pills-wrap">
+            {[
+              ["all", "Tudo"],
+              ["folder", "Pastas"],
+              ["html", "Canvas HTML"],
+              ["md", "Markdown (.md)"]
+            ].map(([key, label]) => (
+              <button
+                key={key}
+                className={`filter-pill ${filter === key ? "active" : ""}`}
+                onClick={() => setFilter(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="breadcrumb">
+            <button
+              onClick={() => setCurrentFolderId(null)}
+              onDragOver={(e) => draggedId && e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (draggedId) handleMoveToFolder(draggedId, null);
+              }}
+            >
+              {activeProject ? activeProject.name : "Meu Drive"}
+            </button>
+            {getBreadcrumbPath().map((f) => (
+              <React.Fragment key={f.id}>
+                <span>›</span>
+                <button
+                  onClick={() => setCurrentFolderId(f.id)}
+                  onDragOver={(e) => draggedId && e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (draggedId) handleMoveToFolder(draggedId, f.id);
+                  }}
+                >
+                  {f.name}
+                </button>
+              </React.Fragment>
+            ))}
+          </div>
+
+          {visibleFolders.length > 0 && (
+            <>
+              <div className="section-label">Pastas</div>
+              <div className="folders-grid">
+                {visibleFolders.map((f) => (
+                  <FolderCard
+                    key={f.id}
+                    folder={f}
+                    draggedId={draggedId}
+                    itemCount={
+                      artifacts.filter((a) => a.folder_id === f.id).length +
+                      folders.filter((sub) => sub.parent_id === f.id).length
+                    }
+                    onOpen={setCurrentFolderId}
+                    onDropArtifact={handleMoveToFolder}
+                    onDelete={async (id) => {
+                      await api.deleteFolder(id);
+                      await refresh();
+                      showToast("Pasta removida (itens preservados)");
+                    }}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+
+          {visibleArtifacts.length > 0 && (
+            <>
+              <div className="section-label">Artefatos</div>
+              <div className="artifacts-grid">
+                {visibleArtifacts.map((a) => (
+                  <ArtifactCard
+                    key={a.id}
+                    artifact={a}
+                    draggedId={draggedId}
+                    onOpen={setViewingArtifact}
+                    onDragStart={setDraggedId}
+                    onDragEnd={() => setDraggedId(null)}
+                    onStackDrop={handleStackDrop}
+                    onDelete={async (id) => {
+                      await api.deleteArtifact(id);
+                      await refresh();
+                      showToast("Artefato excluído");
+                    }}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+
+          {visibleFolders.length === 0 && visibleArtifacts.length === 0 && (
+            <div className="empty-state">
+              Nenhum item aqui. Clique em <strong>+ Novo</strong> ou arraste arquivos <code>.html</code> / <code>.md</code>.
+            </div>
+          )}
+
+          <div className={`drop-hint ${fileDragOver ? "dragover" : ""}`}>
+            Arraste arquivos <strong>.html</strong> ou <strong>.md</strong> aqui para salvar no banco, ou arraste um card sobre outro para criar uma pasta.
+          </div>
+        </div>
+      </main>
+
+      <ViewerModal
+        artifact={viewingArtifact}
+        projects={projects}
+        onClose={() => setViewingArtifact(null)}
+        onChangeProject={handleChangeProject}
+      />
+
+      {newModalOpen && (
+        <div className="modal-backdrop" onClick={() => setNewModalOpen(false)}>
+          <div className="dialog-card" onClick={(e) => e.stopPropagation()}>
+            <h3>Novo item</h3>
+            <div className="field">
+              <label>Tipo</label>
+              <select value={newType} onChange={(e) => setNewType(e.target.value)}>
+                <option value="folder">Pasta</option>
+                <option value="md">Markdown (.md)</option>
+                <option value="html">Canvas HTML (.html)</option>
+              </select>
+            </div>
+            <div className="field">
+              <label>Nome</label>
+              <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Ex: Arquitetura v2" />
+            </div>
+            {newType !== "folder" && (
+              <div className="field">
+                <label>Conteúdo</label>
+                <textarea rows={5} value={newContent} onChange={(e) => setNewContent(e.target.value)} />
+              </div>
+            )}
+            <div className="dialog-actions">
+              <button className="btn-ghost" onClick={() => setNewModalOpen(false)}>Cancelar</button>
+              <button className="btn-primary" onClick={handleCreateItem}>Criar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {groupModal && (
+        <div className="modal-backdrop" onClick={() => setGroupModal(null)}>
+          <div className="dialog-card" onClick={(e) => e.stopPropagation()}>
+            <h3>Criar pasta com esses artefatos</h3>
+            <p style={{ margin: "0 0 14px", fontSize: 13, color: "var(--text-secondary)" }}>
+              Agrupando "{groupModal.source.title}" + "{groupModal.target.title}"
+            </p>
+            <div className="field">
+              <label>Nome sugerido da pasta</label>
+              <input
+                autoFocus
+                value={groupName}
+                onChange={(e) => setGroupName(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && confirmGroup()}
+              />
+            </div>
+            <div className="dialog-actions">
+              <button className="btn-ghost" onClick={() => setGroupModal(null)}>Cancelar</button>
+              <button className="btn-primary" onClick={confirmGroup}>Criar pasta</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {projectModalOpen && (
+        <div className="modal-backdrop" onClick={() => setProjectModalOpen(false)}>
+          <div className="dialog-card" onClick={(e) => e.stopPropagation()}>
+            <h3>Novo Projeto</h3>
+            <div className="field">
+              <label>Nome</label>
+              <input
+                autoFocus
+                value={projectName}
+                onChange={(e) => setProjectName(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleCreateProject()}
+                placeholder="Ex: App Mobile"
+              />
+            </div>
+            <div className="field">
+              <label>Cor</label>
+              <select value={projectColor} onChange={(e) => setProjectColor(e.target.value)}>
+                <option value="#E63888">Magenta</option>
+                <option value="#4F46E5">Índigo</option>
+                <option value="#10B981">Esmeralda</option>
+                <option value="#F59E0B">Âmbar</option>
+              </select>
+            </div>
+            <div className="dialog-actions">
+              <button className="btn-ghost" onClick={() => setProjectModalOpen(false)}>Cancelar</button>
+              <button className="btn-primary" onClick={handleCreateProject}>Criar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && <div className="toast">{toast}</div>}
+    </>
+  );
+}
