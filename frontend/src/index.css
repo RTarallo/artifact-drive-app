@@ -351,6 +351,47 @@ body {
   margin: 0 0 8px;
   color: var(--text-primary);
 }
+.page-title-path {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.page-title-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: none;
+  background: transparent;
+  padding: 2px 6px;
+  margin-left: -6px;
+  border-radius: var(--radius-md);
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.page-title-home:hover { background: var(--bg-subtle); color: var(--text-primary); }
+.page-title-sep { color: var(--border-hover); font-weight: 400; }
+
+.home-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 7px 11px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  flex-shrink: 0;
+}
+.home-nav-btn:hover { background: var(--bg-sidebar); border-color: var(--border-hover); }
+.breadcrumb-home { display: inline-flex !important; align-items: center; gap: 5px; }
 
 .filter-pills-wrap {
   display: flex;

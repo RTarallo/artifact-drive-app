@@ -31,7 +31,7 @@ export default function FolderCard({
       }}
     >
       <div className="folder-stage">
-        <Folder size={42} weight="duotone" color={folder.color || "#059669"} />
+        <Folder size={42} weight="duotone" color="#52525B" />
         {isOver && <span className="folder-drop-pill">Soltar aqui</span>}
         <button
           className="folder-del"

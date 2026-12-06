@@ -80,7 +80,6 @@ export default function Sidebar({
             <Globe
               size={15}
               weight={currentProjectId === "all" && filter === "html" ? "fill" : "regular"}
-              color={currentProjectId === "all" && filter === "html" ? "#065F46" : "#EA580C"}
             />
             <span>Canvas HTML</span>
           </span>
@@ -98,7 +97,6 @@ export default function Sidebar({
             <FileText
               size={15}
               weight={currentProjectId === "all" && filter === "md" ? "fill" : "regular"}
-              color={currentProjectId === "all" && filter === "md" ? "#065F46" : "#059669"}
             />
             <span>Markdown</span>
           </span>
@@ -139,8 +137,8 @@ export default function Sidebar({
                   <span
                     className="project-monogram"
                     style={{
-                      background: isProjActive ? "#059669" : `${p.color}18`,
-                      color: isProjActive ? "#FFFFFF" : p.color
+                      background: isProjActive ? "#18181B" : "#F4F4F5",
+                      color: isProjActive ? "#FFFFFF" : "#3F3F46"
                     }}
                   >
                     {initial}
@@ -199,7 +197,7 @@ export default function Sidebar({
                       <Folder
                         size={14}
                         weight={isFolderActive ? "fill" : "duotone"}
-                        color={isFolderActive ? "#065F46" : f.color || "#71717A"}
+                        color={isFolderActive ? "#065F46" : "#71717A"}
                       />
                       <span>{f.name}</span>
                     </span>

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Copy, Eye, FileText, FolderPlus, Globe, MagnifyingGlass, Palette, UploadSimple, X } from "@phosphor-icons/react";
+import { ArrowLeft, Copy, Eye, FileText, FolderPlus, Globe, House, MagnifyingGlass, Palette, UploadSimple, X } from "@phosphor-icons/react";
 import { api } from "./api";
 import { getAccessToken } from "./auth";
 import { DESIGN_THEMES, buildFlowHtml, buildThemePrompt } from "./templates/designVariations";
@@ -470,6 +470,13 @@ export default function App({ user = null, onSignOut = null }) {
   }
 
   const activeProject = projects.find((p) => p.id === currentProjectId);
+  const activeFolder = folders.find((f) => f.id === currentFolderId);
+
+  function goHome() {
+    setCurrentProjectId("all");
+    setCurrentFolderId(null);
+    setFilter("all");
+  }
 
   return (
     <>
@@ -505,14 +512,22 @@ export default function App({ user = null, onSignOut = null }) {
 
       <main className="main">
         <header className="topbar">
-          <div className="search-box">
-            <MagnifyingGlass size={16} color="#6B7280" weight="regular" />
-            <input
-              type="text"
-              placeholder="Pesquisar artefatos, pastas ou arquivos .md..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flex: 1, minWidth: 0 }}>
+            {(currentFolderId || currentProjectId !== "all" || filter !== "all") && (
+              <button className="home-nav-btn" onClick={goHome} title="Voltar para a Home">
+                <House size={15} weight="duotone" />
+                <span>Home</span>
+              </button>
+            )}
+            <div className="search-box">
+              <MagnifyingGlass size={16} color="#6B7280" weight="regular" />
+              <input
+                type="text"
+                placeholder="Pesquisar artefatos, pastas ou arquivos .md..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
           </div>
 
           <button className="icon-btn" onClick={() => fileInputRef.current?.click()}>
@@ -566,7 +581,20 @@ export default function App({ user = null, onSignOut = null }) {
             }
           }}
         >
-          <h1 className="page-title">{activeProject ? activeProject.name : "Artefatos"}</h1>
+          <h1 className="page-title">
+            {activeFolder ? (
+              <span className="page-title-path">
+                <button className="page-title-home" onClick={goHome} title="Voltar para a Home">
+                  <House size={22} weight="duotone" />
+                  <span>Artefatos</span>
+                </button>
+                <span className="page-title-sep">/</span>
+                <span>{activeFolder.name}</span>
+              </span>
+            ) : (
+              activeProject ? activeProject.name : "Artefatos"
+            )}
+          </h1>
 
           <div className="filter-pills-wrap">
             {[
@@ -645,33 +673,37 @@ export default function App({ user = null, onSignOut = null }) {
             </div>
           )}
 
-          <div className="breadcrumb">
-            <button
-              onClick={() => setCurrentFolderId(null)}
-              onDragOver={(e) => draggedId && e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                if (draggedId) handleMoveToFolder(draggedId, null);
-              }}
-            >
-              {activeProject ? activeProject.name : "Meu Drive"}
-            </button>
-            {getBreadcrumbPath().map((f) => (
-              <React.Fragment key={f.id}>
-                <span>›</span>
-                <button
-                  onClick={() => setCurrentFolderId(f.id)}
-                  onDragOver={(e) => draggedId && e.preventDefault()}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    if (draggedId) handleMoveToFolder(draggedId, f.id);
-                  }}
-                >
-                  {f.name}
-                </button>
-              </React.Fragment>
-            ))}
-          </div>
+          {currentFolderId && (
+            <div className="breadcrumb">
+              <button
+                className="breadcrumb-home"
+                onClick={goHome}
+                onDragOver={(e) => draggedId && e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (draggedId) handleMoveToFolder(draggedId, null);
+                }}
+              >
+                <House size={14} weight="duotone" />
+                <span>Home</span>
+              </button>
+              {getBreadcrumbPath().map((f) => (
+                <React.Fragment key={f.id}>
+                  <span>›</span>
+                  <button
+                    onClick={() => setCurrentFolderId(f.id)}
+                    onDragOver={(e) => draggedId && e.preventDefault()}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (draggedId) handleMoveToFolder(draggedId, f.id);
+                    }}
+                  >
+                    {f.name}
+                  </button>
+                </React.Fragment>
+              ))}
+            </div>
+          )}
 
           {initialLoading ? (
             <>
