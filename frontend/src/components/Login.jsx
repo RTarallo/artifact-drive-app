@@ -29,7 +29,11 @@ export default function Login({ client }) {
         const { error: err } = await client.auth.signInWithPassword({ email, password });
         if (err) throw err;
       } else {
-        const { data, error: err } = await client.auth.signUp({ email, password });
+        const { data, error: err } = await client.auth.signUp({
+          email,
+          password,
+          options: { emailRedirectTo: window.location.origin }
+        });
         if (err) throw err;
         if (!data.session) setInfo("Conta criada. Verifique seu e-mail para confirmar o acesso.");
       }
