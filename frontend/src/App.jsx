@@ -12,6 +12,7 @@ export default function App() {
   const [artifacts, setArtifacts] = useState([]);
   const [initialLoading, setInitialLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [sseConnected, setSseConnected] = useState(false);
   const [currentProjectId, setCurrentProjectId] = useState("all");
   const [currentFolderId, setCurrentFolderId] = useState(null);
   const [filter, setFilter] = useState("all");
@@ -69,6 +70,8 @@ export default function App() {
       .catch((e) => showToast(e.message));
 
     const events = new EventSource("/api/events");
+    events.addEventListener("connected", () => setSseConnected(true));
+    events.onerror = () => setSseConnected(false);
     events.addEventListener("workspace_updated", (ev) => {
       try {
         const payload = JSON.parse(ev.data);
@@ -395,11 +398,14 @@ export default function App() {
         projects={projects}
         artifacts={artifacts}
         currentProjectId={currentProjectId}
+        filter={filter}
         loading={initialLoading}
+        sseConnected={sseConnected}
         onSelectProject={(id) => {
           setCurrentProjectId(id);
           setCurrentFolderId(null);
         }}
+        onSelectFilter={setFilter}
         onOpenNew={() => setNewModalOpen(true)}
         onOpenNewProject={() => setProjectModalOpen(true)}
       />
