@@ -31,6 +31,7 @@ export default function ArtifactCard({
       onDragOver={(e) => {
         if (!draggedId || draggedId === artifact.id) return;
         e.preventDefault();
+        e.stopPropagation();
         setIsStackOver(true);
       }}
       onDragLeave={() => setIsStackOver(false)}

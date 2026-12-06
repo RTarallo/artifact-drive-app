@@ -18,6 +18,7 @@ export default function FolderCard({
       onDragOver={(e) => {
         if (!draggedId) return;
         e.preventDefault();
+        e.stopPropagation();
         setIsOver(true);
       }}
       onDragLeave={() => setIsOver(false)}

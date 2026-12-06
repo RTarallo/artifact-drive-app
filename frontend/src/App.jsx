@@ -18,6 +18,8 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [draggedId, setDraggedId] = useState(null);
   const [fileDragOver, setFileDragOver] = useState(false);
+  const [outsideDragOver, setOutsideDragOver] = useState(false);
+  const [removeModal, setRemoveModal] = useState(null);
 
   const [viewingArtifact, setViewingArtifact] = useState(null);
   const [newModalOpen, setNewModalOpen] = useState(false);
@@ -326,14 +328,34 @@ export default function App() {
             if (e.dataTransfer.types.includes("Files")) {
               e.preventDefault();
               setFileDragOver(true);
+            } else if (draggedId && currentFolderId) {
+              e.preventDefault();
+              setOutsideDragOver(true);
             }
           }}
-          onDragLeave={() => setFileDragOver(false)}
+          onDragLeave={(e) => {
+            if (e.currentTarget === e.target) {
+              setFileDragOver(false);
+              setOutsideDragOver(false);
+            }
+          }}
           onDrop={(e) => {
+            setOutsideDragOver(false);
             if (e.dataTransfer.files?.length) {
               e.preventDefault();
               setFileDragOver(false);
               handleFileUpload(e.dataTransfer.files);
+            } else if (draggedId && currentFolderId) {
+              e.preventDefault();
+              const art = artifacts.find((a) => a.id === draggedId);
+              const currFolder = folders.find((f) => f.id === currentFolderId);
+              if (art) {
+                setRemoveModal({
+                  artifact: art,
+                  folderName: currFolder?.name || "pasta",
+                  targetParentId: currFolder?.parent_id ?? null
+                });
+              }
             }
           }}
         >
@@ -460,8 +482,12 @@ export default function App() {
             </>
           )}
 
-          <div className={`drop-hint ${fileDragOver ? "dragover" : ""}`}>
-            Arraste arquivos <strong>.html</strong> ou <strong>.md</strong> aqui para salvar no banco, ou arraste um card sobre outro para criar uma pasta.
+          <div className={`drop-hint ${fileDragOver || outsideDragOver ? "dragover" : ""}`}>
+            {draggedId && currentFolderId ? (
+              <>Solte aqui na área vazia para <strong>tirar da pasta</strong></>
+            ) : (
+              <>Arraste arquivos <strong>.html</strong> ou <strong>.md</strong> aqui para salvar no banco, ou arraste um card sobre outro para criar uma pasta.</>
+            )}
           </div>
         </div>
       </main>
@@ -583,6 +609,32 @@ export default function App() {
                   Atualizar para v{conflictsQueue[0].existingArtifact.current_version + 1}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {removeModal && (
+        <div className="modal-backdrop" onClick={() => setRemoveModal(null)}>
+          <div className="dialog-card" onClick={(e) => e.stopPropagation()}>
+            <h3>Tirar artefato da pasta?</h3>
+            <p style={{ margin: "0 0 18px", fontSize: 13.5, color: "var(--text-body)", lineHeight: 1.5 }}>
+              Deseja mover <strong>{removeModal.artifact.title}</strong> para fora da pasta{" "}
+              <strong>{removeModal.folderName}</strong>?
+            </p>
+            <div className="dialog-actions">
+              <button className="btn-ghost" onClick={() => setRemoveModal(null)}>Cancelar</button>
+              <button
+                className="btn-primary"
+                autoFocus
+                onClick={() => {
+                  const { artifact, targetParentId } = removeModal;
+                  setRemoveModal(null);
+                  handleMoveToFolder(artifact.id, targetParentId);
+                }}
+              >
+                Sim, tirar da pasta
+              </button>
             </div>
           </div>
         </div>
