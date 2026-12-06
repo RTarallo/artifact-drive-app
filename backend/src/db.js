@@ -50,8 +50,18 @@ export async function getDb() {
       title TEXT NOT NULL,
       storage_key TEXT NOT NULL,
       snippet TEXT NOT NULL DEFAULT '',
+      current_version INTEGER NOT NULL DEFAULT 1,
       updated_at TEXT NOT NULL,
       FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS artifact_versions (
+      id TEXT PRIMARY KEY,
+      artifact_id TEXT NOT NULL,
+      version_number INTEGER NOT NULL,
+      storage_key TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (artifact_id) REFERENCES artifacts(id) ON DELETE CASCADE
     );
     CREATE TABLE IF NOT EXISTS tags (
       id TEXT PRIMARY KEY,
@@ -65,6 +75,11 @@ export async function getDb() {
       FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE
     );
   `);
+
+  const cols = queryAll("PRAGMA table_info(artifacts)").map((c) => c.name);
+  if (!cols.includes("current_version")) {
+    db.run("ALTER TABLE artifacts ADD COLUMN current_version INTEGER NOT NULL DEFAULT 1;");
+  }
 
   seedIfEmpty();
   persistDb();

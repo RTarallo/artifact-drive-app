@@ -10,7 +10,7 @@ import {
   readStorageFile,
   deleteStorageFile
 } from "./db.js";
-import { suggestFolderName, extractSnippet, extractTitle } from "./suggest.js";
+import { suggestFolderName, extractSnippet, extractTitle, normalizeBaseName } from "./suggest.js";
 
 const app = express();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -90,29 +90,84 @@ app.post("/api/folders/group", (req, res) => {
   res.status(201).json({ id: folderId, project_id, parent_id, name: name.trim(), color, created_at: now });
 });
 
-// Upload em lote (multipart/form-data) ou criação via JSON
+function archiveAndUpdateArtifact(existing, newContent, newTitle, note = "Edição") {
+  const now = new Date().toISOString();
+  const prevVersion = existing.current_version || 1;
+  const prevContent = readStorageFile(existing.storage_key);
+  const versionId = `ver-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const versionKey = `${existing.id}_v${prevVersion}_${Date.now()}.${existing.type}`;
+
+  saveStorageFile(versionKey, prevContent);
+  runSql(
+    "INSERT INTO artifact_versions (id, artifact_id, version_number, storage_key, note, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    [versionId, existing.id, prevVersion, versionKey, note, now]
+  );
+
+  const nextVersion = prevVersion + 1;
+  const title = newTitle !== undefined ? newTitle.trim() : existing.title;
+  const snippet = extractSnippet(existing.type, newContent);
+
+  saveStorageFile(existing.storage_key, newContent);
+  runSql(
+    "UPDATE artifacts SET title = ?, snippet = ?, current_version = ?, updated_at = ? WHERE id = ?",
+    [title, snippet, nextVersion, now, existing.id]
+  );
+  persistDb();
+
+  return {
+    ...existing,
+    title,
+    snippet,
+    current_version: nextVersion,
+    updated_at: now,
+    content: newContent
+  };
+}
+
+// Upload em lote (multipart/form-data) ou criação via JSON (com detecção de conflito)
 app.post("/api/artifacts/batch", upload.array("files"), (req, res) => {
   const projectId = req.body.project_id || "proj-1";
   const folderId = req.body.folder_id && req.body.folder_id !== "null" ? req.body.folder_id : null;
+  const checkConflicts = req.body.conflictMode === "check";
   const now = new Date().toISOString();
   const created = [];
+  const conflicts = [];
 
   if (req.files && req.files.length > 0) {
+    const projectArtifacts = checkConflicts
+      ? queryAll("SELECT * FROM artifacts WHERE project_id = ?", [projectId])
+      : [];
+
     for (const file of req.files) {
       const lower = file.originalname.toLowerCase();
       const type = lower.endsWith(".md") || lower.endsWith(".markdown") ? "md" : "html";
       const content = file.buffer.toString("utf-8");
+      const title = extractTitle(file.originalname, type, content);
+
+      if (checkConflicts) {
+        const base = normalizeBaseName(title);
+        const match = projectArtifacts.find(
+          (a) => a.type === type && normalizeBaseName(a.title) === base
+        );
+        if (match) {
+          conflicts.push({
+            existingArtifact: { id: match.id, title: match.title, current_version: match.current_version || 1 },
+            incoming: { title, type, content }
+          });
+          continue;
+        }
+      }
+
       const id = `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const key = `${id}.${type}`;
-      const title = extractTitle(file.originalname, type, content);
       const snippet = extractSnippet(type, content);
 
       saveStorageFile(key, content);
       runSql(
-        "INSERT INTO artifacts (id, project_id, folder_id, type, title, storage_key, snippet, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO artifacts (id, project_id, folder_id, type, title, storage_key, snippet, current_version, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)",
         [id, projectId, folderId, type, title, key, snippet, now]
       );
-      created.push({ id, project_id: projectId, folder_id: folderId, type, title, storage_key: key, snippet, updated_at: now, content });
+      created.push({ id, project_id: projectId, folder_id: folderId, type, title, storage_key: key, snippet, current_version: 1, updated_at: now, content });
     }
   } else if (req.body.title) {
     const type = req.body.type === "md" ? "md" : "html";
@@ -122,14 +177,70 @@ app.post("/api/artifacts/batch", upload.array("files"), (req, res) => {
     const snippet = extractSnippet(type, content);
     saveStorageFile(key, content);
     runSql(
-      "INSERT INTO artifacts (id, project_id, folder_id, type, title, storage_key, snippet, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO artifacts (id, project_id, folder_id, type, title, storage_key, snippet, current_version, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)",
       [id, projectId, folderId, type, req.body.title.trim(), key, snippet, now]
     );
-    created.push({ id, project_id: projectId, folder_id: folderId, type, title: req.body.title.trim(), storage_key: key, snippet, updated_at: now, content });
+    created.push({ id, project_id: projectId, folder_id: folderId, type, title: req.body.title.trim(), storage_key: key, snippet, current_version: 1, updated_at: now, content });
   }
 
   persistDb();
-  res.status(201).json({ artifacts: created });
+  res.status(201).json({ artifacts: created, conflicts });
+});
+
+// Ler artefato individual (útil para agentes / scripts)
+app.get("/api/artifacts/:id", (req, res) => {
+  const existing = queryAll("SELECT * FROM artifacts WHERE id = ?", [req.params.id])[0];
+  if (!existing) return res.status(404).json({ error: "Artefato não encontrado" });
+  res.json({ ...existing, content: readStorageFile(existing.storage_key) });
+});
+
+// Download do arquivo original (.html / .md)
+app.get("/api/artifacts/:id/download", (req, res) => {
+  const existing = queryAll("SELECT * FROM artifacts WHERE id = ?", [req.params.id])[0];
+  if (!existing) return res.status(404).json({ error: "Artefato não encontrado" });
+  const content = readStorageFile(existing.storage_key);
+  const ext = `.${existing.type}`;
+  const filename = existing.title.toLowerCase().endsWith(ext) ? existing.title : `${existing.title}${ext}`;
+  res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(filename)}"`);
+  res.setHeader("Content-Type", existing.type === "html" ? "text/html; charset=utf-8" : "text/markdown; charset=utf-8");
+  res.send(content);
+});
+
+// Listar histórico de versões
+app.get("/api/artifacts/:id/versions", (req, res) => {
+  const versions = queryAll(
+    "SELECT id, artifact_id, version_number, storage_key, note, created_at FROM artifact_versions WHERE artifact_id = ? ORDER BY version_number DESC",
+    [req.params.id]
+  ).map(({ storage_key, ...v }) => ({
+    ...v,
+    content: readStorageFile(storage_key)
+  }));
+  res.json({ versions });
+});
+
+// Editar conteúdo (cria nova versão preservando a anterior)
+app.put("/api/artifacts/:id", (req, res) => {
+  const existing = queryAll("SELECT * FROM artifacts WHERE id = ?", [req.params.id])[0];
+  if (!existing) return res.status(404).json({ error: "Artefato não encontrado" });
+  if (typeof req.body.content !== "string") {
+    return res.status(400).json({ error: "Campo content obrigatório" });
+  }
+  const updated = archiveAndUpdateArtifact(existing, req.body.content, req.body.title, req.body.note || "Edição");
+  res.json(updated);
+});
+
+// Restaurar uma versão anterior
+app.post("/api/artifacts/:id/restore/:versionId", (req, res) => {
+  const existing = queryAll("SELECT * FROM artifacts WHERE id = ?", [req.params.id])[0];
+  const version = queryAll("SELECT * FROM artifact_versions WHERE id = ? AND artifact_id = ?", [
+    req.params.versionId,
+    req.params.id
+  ])[0];
+  if (!existing || !version) return res.status(404).json({ error: "Versão não encontrada" });
+
+  const oldContent = readStorageFile(version.storage_key);
+  const updated = archiveAndUpdateArtifact(existing, oldContent, existing.title, `Restaurado da v${version.version_number}`);
+  res.json(updated);
 });
 
 // Mover ou reclassificar artefato

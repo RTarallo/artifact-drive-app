@@ -438,10 +438,9 @@ body {
 .type-badge.html { background: rgba(230, 56, 136, 0.92); color: #FFFFFF; }
 .type-badge.md { background: rgba(15, 23, 42, 0.85); color: #FFFFFF; }
 
-.card-delete {
+.card-delete, .card-download {
   position: absolute;
   top: 10px;
-  left: 10px;
   width: 28px;
   height: 28px;
   border-radius: 9999px;
@@ -453,9 +452,14 @@ body {
   justify-content: center;
   cursor: pointer;
   z-index: 3;
+  text-decoration: none;
 }
-.artifact-card:hover .card-delete { display: inline-flex; }
+.card-delete { left: 10px; }
+.card-download { left: 44px; }
+.artifact-card:hover .card-delete,
+.artifact-card:hover .card-download { display: inline-flex; }
 .card-delete:hover { background: #EF4444; }
+.card-download:hover { background: var(--accent); }
 
 .drop-hint {
   border: 1.5px dashed #CBD5E1;
@@ -505,6 +509,43 @@ body {
 }
 .viewer-body { flex: 1; overflow: auto; background: #FFFFFF; }
 .viewer-body iframe { width: 100%; height: 100%; border: none; }
+
+.viewer-select {
+  padding: 5px 10px;
+  border-radius: 9999px;
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 600;
+  background: #FFFFFF;
+  color: var(--text-primary);
+}
+
+.viewer-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 100%;
+}
+
+.code-editor {
+  width: 100%;
+  height: 100%;
+  border: none;
+  border-right: 1px solid var(--border);
+  padding: 20px;
+  font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  background: #0F172A;
+  color: #E2E8F0;
+  resize: none;
+  outline: none;
+}
+
+.live-preview {
+  height: 100%;
+  overflow: auto;
+  background: #FFFFFF;
+}
 
 .md-reader {
   max-width: 780px;

@@ -43,6 +43,17 @@ export function extractTitle(filename, type, content) {
   return filename || "Sem título";
 }
 
+export function normalizeBaseName(name) {
+  return String(name || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\.(html|htm|md|markdown)$/i, "")
+    .replace(/([_\-\s]+v\d+|\s*\(\d+\))$/i, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
 function capitalize(str) {
   return str.charAt(0).toUpperCase() + str.slice(1);
 }

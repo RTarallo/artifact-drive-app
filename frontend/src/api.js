@@ -40,13 +40,28 @@ export const api = {
       body: JSON.stringify(payload)
     }),
 
-  uploadFiles: (files, projectId, folderId) => {
+  uploadFiles: (files, projectId, folderId, conflictMode = "check") => {
     const form = new FormData();
     form.append("project_id", projectId);
     form.append("folder_id", folderId ?? "null");
+    form.append("conflictMode", conflictMode);
     Array.from(files).forEach((f) => form.append("files", f));
     return req("/artifacts/batch", { method: "POST", body: form });
   },
+
+  getDownloadUrl: (id) => `${BASE}/artifacts/${id}/download`,
+
+  getVersions: (id) => req(`/artifacts/${id}/versions`),
+
+  updateContent: (id, payload) =>
+    req(`/artifacts/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    }),
+
+  restoreVersion: (id, versionId) =>
+    req(`/artifacts/${id}/restore/${versionId}`, { method: "POST" }),
 
   createArtifact: (payload) =>
     req("/artifacts/batch", {

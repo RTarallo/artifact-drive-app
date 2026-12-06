@@ -1,4 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { Download, Edit3, RotateCcw, Save } from "lucide-react";
+import { api } from "../api";
 
 function escapeHtml(str) {
   return str.replace(/[&<>"']/g, (c) => ({
@@ -24,67 +26,188 @@ function parseSimpleMarkdown(md) {
   return html;
 }
 
-export default function ViewerModal({ artifact, projects, onClose, onChangeProject }) {
+export default function ViewerModal({
+  artifact,
+  projects,
+  onClose,
+  onChangeProject,
+  onSaved
+}) {
   const [showRaw, setShowRaw] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [draftContent, setDraftContent] = useState("");
+  const [versions, setVersions] = useState([]);
+  const [selectedVersionId, setSelectedVersionId] = useState("current");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!artifact) return;
+    setIsEditing(false);
+    setShowRaw(false);
+    setSelectedVersionId("current");
+    setDraftContent(artifact.content || "");
+    api.getVersions(artifact.id).then((res) => setVersions(res.versions || [])).catch(() => setVersions([]));
+  }, [artifact?.id, artifact?.current_version]);
+
   if (!artifact) return null;
+
+  const currentVersionNum = artifact.current_version || 1;
+  const viewingOldVersion =
+    selectedVersionId !== "current"
+      ? versions.find((v) => v.id === selectedVersionId)
+      : null;
+
+  const displayedContent = isEditing
+    ? draftContent
+    : viewingOldVersion
+      ? viewingOldVersion.content
+      : artifact.content;
+
+  async function handleSaveEdit() {
+    setSaving(true);
+    try {
+      const updated = await api.updateContent(artifact.id, {
+        content: draftContent,
+        note: "Edição no editor"
+      });
+      setIsEditing(false);
+      await onSaved(updated, `Salvo como v${updated.current_version}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleRestore() {
+    if (!viewingOldVersion) return;
+    setSaving(true);
+    try {
+      const updated = await api.restoreVersion(artifact.id, viewingOldVersion.id);
+      setSelectedVersionId("current");
+      await onSaved(updated, `Restaurado da v${viewingOldVersion.version_number} → v${updated.current_version}`);
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="viewer-modal" onClick={(e) => e.stopPropagation()}>
         <div className="viewer-header">
-          <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
             <h3 style={{ margin: 0, fontSize: 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
               {artifact.title}
             </h3>
+
             <select
               value={artifact.project_id}
               onChange={(e) => onChangeProject(artifact.id, e.target.value)}
-              style={{
-                padding: "5px 10px",
-                borderRadius: 9999,
-                border: "1px solid var(--border)",
-                fontSize: 12,
-                fontWeight: 600,
-                background: "#fff"
-              }}
+              className="viewer-select"
             >
               {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+
+            <select
+              value={selectedVersionId}
+              onChange={(e) => {
+                setIsEditing(false);
+                setSelectedVersionId(e.target.value);
+              }}
+              className="viewer-select"
+              title="Histórico de versões"
+            >
+              <option value="current">v{currentVersionNum} (atual)</option>
+              {versions.map((v) => (
+                <option key={v.id} value={v.id}>
+                  v{v.version_number} — {v.note || "Anterior"}
                 </option>
               ))}
             </select>
           </div>
 
-          <div style={{ display: "flex", gap: 8 }}>
-            {artifact.type === "md" && (
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            {viewingOldVersion ? (
+              <button className="btn-primary" disabled={saving} onClick={handleRestore} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <RotateCcw size={14} />
+                Restaurar v{viewingOldVersion.version_number}
+              </button>
+            ) : (
+              <>
+                {isEditing ? (
+                  <>
+                    <button className="btn-ghost" onClick={() => setIsEditing(false)}>Cancelar</button>
+                    <button className="btn-primary" disabled={saving} onClick={handleSaveEdit} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                      <Save size={14} />
+                      {saving ? "Salvando..." : `Salvar v${currentVersionNum + 1}`}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    className="btn-ghost"
+                    onClick={() => {
+                      setDraftContent(artifact.content || "");
+                      setIsEditing(true);
+                    }}
+                    style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                  >
+                    <Edit3 size={14} />
+                    Editar
+                  </button>
+                )}
+              </>
+            )}
+
+            {!isEditing && artifact.type === "md" && (
               <button className="btn-ghost" onClick={() => setShowRaw((v) => !v)}>
-                {showRaw ? "Ver formatado" : "Ver Markdown bruto"}
+                {showRaw ? "Formatado" : "Bruto"}
               </button>
             )}
-            <button className="btn-ghost" onClick={onClose}>
-              Fechar
-            </button>
+
+            <a
+              href={api.getDownloadUrl(artifact.id)}
+              className="btn-ghost"
+              style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}
+            >
+              <Download size={14} />
+              Baixar
+            </a>
+
+            <button className="btn-ghost" onClick={onClose}>Fechar</button>
           </div>
         </div>
 
         <div className="viewer-body">
-          {artifact.type === "html" ? (
+          {isEditing ? (
+            <div className="viewer-split">
+              <textarea
+                className="code-editor"
+                value={draftContent}
+                onChange={(e) => setDraftContent(e.target.value)}
+                spellCheck={false}
+              />
+              <div className="live-preview">
+                {artifact.type === "html" ? (
+                  <iframe sandbox="allow-scripts allow-same-origin" srcDoc={draftContent} title="Preview ao vivo" />
+                ) : (
+                  <div className="md-reader" dangerouslySetInnerHTML={{ __html: parseSimpleMarkdown(draftContent) }} />
+                )}
+              </div>
+            </div>
+          ) : artifact.type === "html" ? (
             <iframe
               sandbox="allow-scripts allow-same-origin"
-              srcDoc={artifact.content}
+              srcDoc={displayedContent}
               title={artifact.title}
             />
           ) : showRaw ? (
             <div className="md-reader">
-              <pre>
-                <code>{artifact.content}</code>
-              </pre>
+              <pre><code>{displayedContent}</code></pre>
             </div>
           ) : (
             <div
               className="md-reader"
-              dangerouslySetInnerHTML={{ __html: parseSimpleMarkdown(artifact.content) }}
+              dangerouslySetInnerHTML={{ __html: parseSimpleMarkdown(displayedContent) }}
             />
           )}
         </div>

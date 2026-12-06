@@ -1,4 +1,6 @@
 import React, { useState } from "react";
+import { Download } from "lucide-react";
+import { api } from "../api";
 
 export default function ArtifactCard({
   artifact,
@@ -57,8 +59,18 @@ export default function ArtifactCard({
         ×
       </button>
 
+      <a
+        href={api.getDownloadUrl(artifact.id)}
+        className="card-download"
+        title="Baixar arquivo"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <Download size={13} />
+      </a>
+
       <span className={`type-badge ${artifact.type}`}>
         {artifact.type === "html" ? "CANVAS HTML" : "MARKDOWN"}
+        {(artifact.current_version || 1) > 1 ? ` · v${artifact.current_version}` : ""}
       </span>
 
       <div className="artifact-preview">

@@ -29,6 +29,7 @@ export default function App() {
 
   const [groupModal, setGroupModal] = useState(null);
   const [groupName, setGroupName] = useState("");
+  const [conflictsQueue, setConflictsQueue] = useState([]);
   const [toast, setToast] = useState(null);
 
   const fileInputRef = useRef(null);
@@ -84,9 +85,37 @@ export default function App() {
 
   async function handleFileUpload(files) {
     if (!files?.length) return;
-    await api.uploadFiles(files, getActiveProjectId(), currentFolderId);
+    const res = await api.uploadFiles(files, getActiveProjectId(), currentFolderId, "check");
     await refresh();
-    showToast(`${files.length} arquivo(s) salvo(s) no banco`);
+    if (res.conflicts?.length > 0) {
+      setConflictsQueue(res.conflicts);
+    }
+    if (res.artifacts?.length > 0) {
+      showToast(`${res.artifacts.length} arquivo(s) salvo(s) no banco`);
+    }
+  }
+
+  async function resolveConflict(action) {
+    const [current, ...rest] = conflictsQueue;
+    if (!current) return;
+    if (action === "replace") {
+      const updated = await api.updateContent(current.existingArtifact.id, {
+        content: current.incoming.content,
+        note: `Upload (${current.incoming.title})`
+      });
+      showToast(`"${current.existingArtifact.title}" atualizado para v${updated.current_version}`);
+    } else if (action === "keep_both") {
+      await api.createArtifact({
+        project_id: getActiveProjectId(),
+        folder_id: currentFolderId,
+        type: current.incoming.type,
+        title: current.incoming.title,
+        content: current.incoming.content
+      });
+      showToast(`"${current.incoming.title}" salvo como novo artefato`);
+    }
+    setConflictsQueue(rest);
+    await refresh();
   }
 
   async function handleMoveToFolder(artifactId, folderId) {
@@ -331,6 +360,11 @@ export default function App() {
         projects={projects}
         onClose={() => setViewingArtifact(null)}
         onChangeProject={handleChangeProject}
+        onSaved={async (updated, msg) => {
+          await refresh();
+          setViewingArtifact(updated);
+          showToast(msg);
+        }}
       />
 
       {newModalOpen && (
@@ -413,6 +447,30 @@ export default function App() {
             <div className="dialog-actions">
               <button className="btn-ghost" onClick={() => setProjectModalOpen(false)}>Cancelar</button>
               <button className="btn-primary" onClick={handleCreateProject}>Criar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {conflictsQueue.length > 0 && (
+        <div className="modal-backdrop">
+          <div className="dialog-card" style={{ maxWidth: 480 }}>
+            <h3>Artefato parecido encontrado</h3>
+            <p style={{ margin: "0 0 12px", fontSize: 13.5, color: "var(--text-body)", lineHeight: 1.5 }}>
+              Você subiu <strong>{conflictsQueue[0].incoming.title}</strong>, mas já existe{" "}
+              <strong>{conflictsQueue[0].existingArtifact.title}</strong> (v{conflictsQueue[0].existingArtifact.current_version}) neste projeto.
+            </p>
+            <p style={{ margin: "0 0 18px", fontSize: 12.5, color: "var(--text-secondary)" }}>
+              Se atualizar, a versão anterior fica salva no histórico e pode ser restaurada a qualquer momento.
+            </p>
+            <div className="dialog-actions" style={{ justifyContent: "space-between" }}>
+              <button className="btn-ghost" onClick={() => resolveConflict("skip")}>Ignorar</button>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button className="btn-ghost" onClick={() => resolveConflict("keep_both")}>Salvar como novo</button>
+                <button className="btn-primary" onClick={() => resolveConflict("replace")}>
+                  Atualizar para v{conflictsQueue[0].existingArtifact.current_version + 1}
+                </button>
+              </div>
             </div>
           </div>
         </div>

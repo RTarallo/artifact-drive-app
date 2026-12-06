@@ -418,11 +418,11 @@
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Database</div>
-          <div class="kpi-value">SQLite (5 tbl)</div>
+          <div class="kpi-value">SQLite (6 tbl)</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Endpoints</div>
-          <div class="kpi-value">9 Rotas REST</div>
+          <div class="kpi-value">14 Rotas REST</div>
         </div>
       </div>
     </section>
@@ -572,7 +572,32 @@
             <div class="ep-row">
               <span class="method m-post">POST</span>
               <span class="ep-path">/api/artifacts/batch</span>
-              <span class="ep-desc">Upload multipart (<code>files[]</code>) ou criação JSON; grava arquivo em <code>storage/</code>.</span>
+              <span class="ep-desc">Upload multipart (<code>files[]</code>) com detecção de conflito (<code>_v2</code>, mesmo nome) ou JSON.</span>
+            </div>
+            <div class="ep-row">
+              <span class="method m-get">GET</span>
+              <span class="ep-path">/api/artifacts/:id</span>
+              <span class="ep-desc">Retorna metadados + <code>content</code> para leitura externa/agente.</span>
+            </div>
+            <div class="ep-row">
+              <span class="method m-get">GET</span>
+              <span class="ep-path">/api/artifacts/:id/download</span>
+              <span class="ep-desc">Download direto do arquivo <code>.html</code> ou <code>.md</code>.</span>
+            </div>
+            <div class="ep-row">
+              <span class="method m-put" style="background:#EDE9FE;color:#5B21B6;">PUT</span>
+              <span class="ep-path">/api/artifacts/:id</span>
+              <span class="ep-desc">Edita conteúdo/título, arquiva versão anterior em <code>artifact_versions</code> e incrementa <code>vN</code>.</span>
+            </div>
+            <div class="ep-row">
+              <span class="method m-get">GET</span>
+              <span class="ep-path">/api/artifacts/:id/versions</span>
+              <span class="ep-desc">Lista histórico de versões anteriores com conteúdo.</span>
+            </div>
+            <div class="ep-row">
+              <span class="method m-post">POST</span>
+              <span class="ep-path">/api/artifacts/:id/restore/:versionId</span>
+              <span class="ep-desc">Restaura versão anterior preservando o estado atual no histórico.</span>
             </div>
             <div class="ep-row">
               <span class="method m-patch">PATCH</span>
@@ -613,7 +638,14 @@
           <div class="schema-block">
             <div class="schema-name"><span>artifacts</span><span>PK: id • FK: project_id</span></div>
             <div class="schema-cols">
-              <span class="pk">id TEXT PK</span>, <span class="fk">project_id TEXT FK</span>, folder_id TEXT (nullable), type TEXT CHECK('html'|'md'), title TEXT NOT NULL, storage_key TEXT NOT NULL, snippet TEXT, updated_at TEXT NOT NULL
+              <span class="pk">id TEXT PK</span>, <span class="fk">project_id TEXT FK</span>, folder_id TEXT (nullable), type TEXT CHECK('html'|'md'), title TEXT NOT NULL, storage_key TEXT NOT NULL, snippet TEXT, current_version INTEGER DEFAULT 1, updated_at TEXT NOT NULL
+            </div>
+          </div>
+
+          <div class="schema-block">
+            <div class="schema-name"><span>artifact_versions</span><span>PK: id • FK: artifact_id</span></div>
+            <div class="schema-cols">
+              <span class="pk">id TEXT PK</span>, <span class="fk">artifact_id TEXT FK</span>, version_number INTEGER NOT NULL, storage_key TEXT NOT NULL, note TEXT, created_at TEXT NOT NULL
             </div>
           </div>
 
