@@ -1,4 +1,6 @@
 import initSqlJs from "sql.js";
+import pg from "pg";
+import { createClient } from "@supabase/supabase-js";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -10,22 +12,94 @@ const DATA_DIR = path.join(ROOT_DIR, "data");
 const STORAGE_DIR = path.join(ROOT_DIR, "storage");
 const DB_PATH = path.join(DATA_DIR, "artifact-drive.sqlite");
 
-fs.mkdirSync(DATA_DIR, { recursive: true });
-fs.mkdirSync(STORAGE_DIR, { recursive: true });
+const USE_PG = Boolean(process.env.DATABASE_URL);
+const SUPABASE_BUCKET = process.env.SUPABASE_BUCKET || "artifacts";
+const supabase =
+  process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_KEY
+    ? createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY)
+    : null;
 
-let db = null;
+let sqliteDb = null;
+let pgPool = null;
+
+function toPgParams(sql) {
+  let i = 0;
+  return sql.replace(/\?/g, () => `$${++i}`);
+}
 
 export async function getDb() {
-  if (db) return db;
-  const SQL = await initSqlJs();
-  if (fs.existsSync(DB_PATH)) {
-    const buffer = fs.readFileSync(DB_PATH);
-    db = new SQL.Database(buffer);
-  } else {
-    db = new SQL.Database();
+  if (USE_PG) {
+    if (pgPool) return pgPool;
+    pgPool = new pg.Pool({
+      connectionString: process.env.DATABASE_URL,
+      ssl: { rejectUnauthorized: false }
+    });
+
+    await pgPool.query(`
+      CREATE TABLE IF NOT EXISTS projects (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        color TEXT NOT NULL DEFAULT '#E63888',
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS folders (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        parent_id TEXT,
+        name TEXT NOT NULL,
+        color TEXT NOT NULL DEFAULT '#1A73E8',
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS artifacts (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        folder_id TEXT,
+        type TEXT NOT NULL CHECK(type IN ('html', 'md')),
+        title TEXT NOT NULL,
+        storage_key TEXT NOT NULL,
+        snippet TEXT NOT NULL DEFAULT '',
+        current_version INTEGER NOT NULL DEFAULT 1,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS artifact_versions (
+        id TEXT PRIMARY KEY,
+        artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+        version_number INTEGER NOT NULL,
+        storage_key TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS tags (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE
+      );
+      CREATE TABLE IF NOT EXISTS artifact_tags (
+        artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+        tag_id TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+        PRIMARY KEY (artifact_id, tag_id)
+      );
+    `);
+
+    if (supabase) {
+      await supabase.storage.createBucket(SUPABASE_BUCKET, { public: false }).catch(() => {});
+    }
+
+    await seedIfEmpty();
+    return pgPool;
   }
 
-  db.run(`
+  if (sqliteDb) return sqliteDb;
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.mkdirSync(STORAGE_DIR, { recursive: true });
+
+  const SQL = await initSqlJs();
+  if (fs.existsSync(DB_PATH)) {
+    sqliteDb = new SQL.Database(fs.readFileSync(DB_PATH));
+  } else {
+    sqliteDb = new SQL.Database();
+  }
+
+  sqliteDb.run(`
     PRAGMA foreign_keys = ON;
     CREATE TABLE IF NOT EXISTS projects (
       id TEXT PRIMARY KEY,
@@ -76,41 +150,64 @@ export async function getDb() {
     );
   `);
 
-  const cols = queryAll("PRAGMA table_info(artifacts)").map((c) => c.name);
+  const cols = (await queryAll("PRAGMA table_info(artifacts)")).map((c) => c.name);
   if (!cols.includes("current_version")) {
-    db.run("ALTER TABLE artifacts ADD COLUMN current_version INTEGER NOT NULL DEFAULT 1;");
+    sqliteDb.run("ALTER TABLE artifacts ADD COLUMN current_version INTEGER NOT NULL DEFAULT 1;");
   }
 
-  seedIfEmpty();
+  await seedIfEmpty();
   persistDb();
-  return db;
+  return sqliteDb;
 }
 
 export function persistDb() {
-  if (!db) return;
-  const data = db.export();
+  if (USE_PG || !sqliteDb) return;
+  const data = sqliteDb.export();
   fs.writeFileSync(DB_PATH, Buffer.from(data));
 }
 
-export function saveStorageFile(key, content) {
+export async function saveStorageFile(key, content) {
+  if (supabase) {
+    const contentType = key.endsWith(".html") ? "text/html; charset=utf-8" : "text/markdown; charset=utf-8";
+    const { error } = await supabase.storage
+      .from(SUPABASE_BUCKET)
+      .upload(key, Buffer.from(content, "utf-8"), { contentType, upsert: true });
+    if (error) throw new Error(`Supabase Storage upload error: ${error.message}`);
+    return;
+  }
   const fullPath = path.join(STORAGE_DIR, key);
   fs.mkdirSync(path.dirname(fullPath), { recursive: true });
   fs.writeFileSync(fullPath, content, "utf-8");
 }
 
-export function readStorageFile(key) {
+export async function readStorageFile(key) {
+  if (!key) return "";
+  if (supabase) {
+    const { data, error } = await supabase.storage.from(SUPABASE_BUCKET).download(key);
+    if (error || !data) return "";
+    return await data.text();
+  }
   const fullPath = path.join(STORAGE_DIR, key);
   if (!fs.existsSync(fullPath)) return "";
   return fs.readFileSync(fullPath, "utf-8");
 }
 
-export function deleteStorageFile(key) {
+export async function deleteStorageFile(key) {
+  if (!key) return;
+  if (supabase) {
+    await supabase.storage.from(SUPABASE_BUCKET).remove([key]);
+    return;
+  }
   const fullPath = path.join(STORAGE_DIR, key);
   if (fs.existsSync(fullPath)) fs.unlinkSync(fullPath);
 }
 
-export function queryAll(sql, params = []) {
-  const stmt = db.prepare(sql);
+export async function queryAll(sql, params = []) {
+  if (USE_PG) {
+    const res = await pgPool.query(toPgParams(sql), params);
+    return res.rows;
+  }
+  const stmt = sqliteDb.prepare(sql);
   stmt.bind(params);
   const rows = [];
   while (stmt.step()) {
@@ -120,14 +217,19 @@ export function queryAll(sql, params = []) {
   return rows;
 }
 
-export function runSql(sql, params = []) {
-  const stmt = db.prepare(sql);
+export async function runSql(sql, params = []) {
+  if (USE_PG) {
+    await pgPool.query(toPgParams(sql), params);
+    return;
+  }
+  const stmt = sqliteDb.prepare(sql);
   stmt.run(params);
   stmt.free();
 }
 
-function seedIfEmpty() {
-  const count = queryAll("SELECT COUNT(*) AS c FROM projects")[0]?.c || 0;
+async function seedIfEmpty() {
+  const rows = await queryAll("SELECT COUNT(*) AS c FROM projects");
+  const count = Number(rows[0]?.c || 0);
   if (count > 0) return;
 
   const now = new Date().toISOString();
@@ -137,17 +239,17 @@ function seedIfEmpty() {
     ["proj-2", "Arquitetura Cloud", "#4F46E5", now],
     ["proj-3", "Design System", "#10B981", now]
   ];
-  projects.forEach((p) =>
-    runSql("INSERT INTO projects (id, name, color, created_at) VALUES (?, ?, ?, ?)", p)
-  );
+  for (const p of projects) {
+    await runSql("INSERT INTO projects (id, name, color, created_at) VALUES (?, ?, ?, ?)", p);
+  }
 
   const folders = [
     ["f-1", "proj-1", null, "Fluxos v1", "#5F6368", now],
     ["f-2", "proj-2", null, "Diagramas Infra", "#7F56D9", now]
   ];
-  folders.forEach((f) =>
-    runSql("INSERT INTO folders (id, project_id, parent_id, name, color, created_at) VALUES (?, ?, ?, ?, ?, ?)", f)
-  );
+  for (const f of folders) {
+    await runSql("INSERT INTO folders (id, project_id, parent_id, name, color, created_at) VALUES (?, ?, ?, ?, ?, ?)", f);
+  }
 
   const sampleHtmlFlow = `<!DOCTYPE html><html><head><style>
     body{margin:0;font-family:system-ui,sans-serif;background:#FAF9FC;background-image:radial-gradient(#D9D2E9 1.3px,transparent 1.3px);background-size:20px 20px;padding:36px;color:#1D1B4B}
@@ -204,11 +306,11 @@ function seedIfEmpty() {
     }
   ];
 
-  seedArtifacts.forEach((a) => {
-    saveStorageFile(a.key, a.content);
-    runSql(
-      "INSERT INTO artifacts (id, project_id, folder_id, type, title, storage_key, snippet, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+  for (const a of seedArtifacts) {
+    await saveStorageFile(a.key, a.content);
+    await runSql(
+      "INSERT INTO artifacts (id, project_id, folder_id, type, title, storage_key, snippet, current_version, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)",
       [a.id, a.project_id, a.folder_id, a.type, a.title, a.key, extractSnippet(a.type, a.content), now]
     );
-  });
+  }
 }
