@@ -15,8 +15,12 @@ export default function App({ user = null, onSignOut = null }) {
   const [initialLoading, setInitialLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
   const [sseConnected, setSseConnected] = useState(false);
-  const [currentProjectId, setCurrentProjectId] = useState("all");
-  const [currentFolderId, setCurrentFolderId] = useState(null);
+  const [currentProjectId, setCurrentProjectId] = useState(() => {
+    return new URLSearchParams(window.location.search).get("project") || "all";
+  });
+  const [currentFolderId, setCurrentFolderId] = useState(() => {
+    return new URLSearchParams(window.location.search).get("folder") || null;
+  });
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [draggedId, setDraggedId] = useState(null);
@@ -63,10 +67,39 @@ export default function App({ user = null, onSignOut = null }) {
     }
   }
 
+  function syncUrl(projectId, folderId, artifactId, replace = false) {
+    const params = new URLSearchParams();
+    if (projectId && projectId !== "all") params.set("project", projectId);
+    if (folderId) params.set("folder", folderId);
+    if (artifactId) params.set("artifact", artifactId);
+    const qs = params.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    if (nextUrl !== `${window.location.pathname}${window.location.search}`) {
+      window.history[replace ? "replaceState" : "pushState"](null, "", nextUrl);
+    }
+  }
+
+  useEffect(() => {
+    syncUrl(currentProjectId, currentFolderId, viewingArtifact?.id || null);
+  }, [currentProjectId, currentFolderId, viewingArtifact?.id]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const p = new URLSearchParams(window.location.search);
+      setCurrentProjectId(p.get("project") || "all");
+      setCurrentFolderId(p.get("folder") || null);
+      const artId = p.get("artifact");
+      setViewingArtifact(artId ? artifacts.find((a) => a.id === artId) || null : null);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [artifacts]);
+
   useEffect(() => {
     refresh()
       .then((data) => {
-        const targetId = new URLSearchParams(window.location.search).get("artifact");
+        const params = new URLSearchParams(window.location.search);
+        const targetId = params.get("artifact");
         if (targetId) {
           const found = data.artifacts.find((a) => a.id === targetId);
           if (found) setViewingArtifact(found);
