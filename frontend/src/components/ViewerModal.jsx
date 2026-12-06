@@ -202,14 +202,15 @@ export default function ViewerModal({
               Compartilhar
             </button>
 
-            <a
-              href={api.getDownloadUrl(artifact.id)}
+            <button
               className="btn-ghost"
-              style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}
+              onClick={() =>
+                api.downloadArtifact(artifact).catch((e) => onToast?.(e.message))
+              }
             >
               <DownloadSimple size={14} weight="regular" />
               Baixar
-            </a>
+            </button>
 
             <button className="btn-ghost" onClick={onClose}>Fechar</button>
           </div>

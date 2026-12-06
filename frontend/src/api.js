@@ -1,7 +1,15 @@
+import { getAccessToken } from "./auth";
+
 const BASE = "/api";
 
+async function authHeaders(extra = {}) {
+  const token = await getAccessToken();
+  return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
+}
+
 async function req(url, options = {}) {
-  const res = await fetch(`${BASE}${url}`, options);
+  const headers = await authHeaders(options.headers || {});
+  const res = await fetch(`${BASE}${url}`, { ...options, headers });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
     throw new Error(err.error || "Erro na requisição");
@@ -49,7 +57,22 @@ export const api = {
     return req("/artifacts/batch", { method: "POST", body: form });
   },
 
-  getDownloadUrl: (id) => `${BASE}/artifacts/${id}/download`,
+  downloadArtifact: async (artifact) => {
+    const res = await fetch(`${BASE}/artifacts/${artifact.id}/download`, {
+      headers: await authHeaders()
+    });
+    if (!res.ok) throw new Error("Não foi possível baixar o arquivo");
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const ext = `.${artifact.type}`;
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = artifact.title.toLowerCase().endsWith(ext) ? artifact.title : `${artifact.title}${ext}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
 
   getVersions: (id) => req(`/artifacts/${id}/versions`),
 

@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FileText, FolderPlus, Globe, MagnifyingGlass, UploadSimple, X } from "@phosphor-icons/react";
 import { api } from "./api";
+import { getAccessToken } from "./auth";
 import Sidebar from "./components/Sidebar";
 import FolderCard from "./components/FolderCard";
 import ArtifactCard from "./components/ArtifactCard";
 import ViewerModal from "./components/ViewerModal";
 
-export default function App() {
+export default function App({ user = null, onSignOut = null }) {
   const [projects, setProjects] = useState([]);
   const [folders, setFolders] = useState([]);
   const [artifacts, setArtifacts] = useState([]);
@@ -69,19 +70,38 @@ export default function App() {
       })
       .catch((e) => showToast(e.message));
 
-    const events = new EventSource("/api/events");
-    events.addEventListener("connected", () => setSseConnected(true));
-    events.onerror = () => setSseConnected(false);
-    events.addEventListener("workspace_updated", (ev) => {
-      try {
-        const payload = JSON.parse(ev.data);
-        refresh();
-        if (payload.message) showToast(`Sincronizado: ${payload.message}`);
-      } catch (_) {
-        refresh();
-      }
-    });
-    return () => events.close();
+    let events = null;
+    let retryTimer = null;
+    let disposed = false;
+
+    async function connectEvents() {
+      const token = await getAccessToken();
+      if (disposed) return;
+      const url = token ? `/api/events?access_token=${encodeURIComponent(token)}` : "/api/events";
+      events = new EventSource(url);
+      events.addEventListener("connected", () => setSseConnected(true));
+      events.onerror = () => {
+        setSseConnected(false);
+        events.close();
+        if (!disposed) retryTimer = setTimeout(connectEvents, 3000);
+      };
+      events.addEventListener("workspace_updated", (ev) => {
+        try {
+          const payload = JSON.parse(ev.data);
+          refresh();
+          if (payload.message) showToast(`Sincronizado: ${payload.message}`);
+        } catch (_) {
+          refresh();
+        }
+      });
+    }
+    connectEvents();
+
+    return () => {
+      disposed = true;
+      clearTimeout(retryTimer);
+      events?.close();
+    };
   }, []);
 
   useEffect(() => {
@@ -415,6 +435,8 @@ export default function App() {
         filter={filter}
         loading={initialLoading}
         sseConnected={sseConnected}
+        user={user}
+        onSignOut={onSignOut}
         onSelectProject={(id) => {
           setCurrentProjectId(id);
           setCurrentFolderId(null);

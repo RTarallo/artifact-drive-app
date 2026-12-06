@@ -1,5 +1,5 @@
 import React from "react";
-import { Code, FileText, Globe, Plus, SquaresFour, Stack } from "@phosphor-icons/react";
+import { Code, FileText, Globe, Plus, SignOut, SquaresFour, Stack } from "@phosphor-icons/react";
 
 export default function Sidebar({
   projects,
@@ -8,6 +8,8 @@ export default function Sidebar({
   filter,
   loading,
   sseConnected,
+  user,
+  onSignOut,
   onSelectProject,
   onSelectFilter,
   onOpenNew,
@@ -139,6 +141,15 @@ export default function Sidebar({
           <span className={`sse-dot ${sseConnected ? "online" : ""}`} />
           <span>{sseConnected ? "Tempo real ativo" : "Reconectando..."}</span>
         </div>
+        {user && (
+          <div className="user-row">
+            <span className="user-avatar">{(user.email || "?").charAt(0).toUpperCase()}</span>
+            <span className="user-email" title={user.email}>{user.email}</span>
+            <button className="user-signout" title="Sair" onClick={onSignOut}>
+              <SignOut size={15} weight="regular" />
+            </button>
+          </div>
+        )}
       </div>
     </aside>
   );

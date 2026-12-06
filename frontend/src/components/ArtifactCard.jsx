@@ -64,14 +64,16 @@ export default function ArtifactCard({
         <X size={13} weight="bold" />
       </button>
 
-      <a
-        href={api.getDownloadUrl(artifact.id)}
+      <button
         className="card-download"
         title="Baixar arquivo"
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          api.downloadArtifact(artifact).catch(() => {});
+        }}
       >
         <DownloadSimple size={14} weight="regular" />
-      </a>
+      </button>
 
       <div className={`artifact-stage ${artifact.type}`}>
         <div className="artifact-preview-frame">

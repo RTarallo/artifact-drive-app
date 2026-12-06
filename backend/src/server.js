@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import multer from "multer";
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -23,6 +24,73 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 
 
 app.use(cors());
 app.use(express.json({ limit: "10mb" }));
+
+// ---------- Autenticação (Supabase Auth) ----------
+// Ativa apenas quando SUPABASE_URL + SUPABASE_PUBLISHABLE_KEY existirem.
+// Aceita: Bearer JWT do Supabase, ou cabeçalho x-api-key (scripts/IAs).
+const AUTH_SUPABASE_URL = process.env.SUPABASE_URL?.replace(/\/$/, "");
+const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY;
+const AUTH_ENABLED = Boolean(AUTH_SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY);
+const API_KEY = process.env.API_KEY;
+const ALLOWED_EMAILS = (process.env.ALLOWED_EMAILS || "")
+  .split(",")
+  .map((s) => s.trim().toLowerCase())
+  .filter(Boolean);
+const tokenCache = new Map();
+
+function safeEqual(a, b) {
+  const ab = Buffer.from(String(a));
+  const bb = Buffer.from(String(b));
+  return ab.length === bb.length && crypto.timingSafeEqual(ab, bb);
+}
+
+async function verifyToken(token) {
+  const cached = tokenCache.get(token);
+  if (cached && cached.exp > Date.now()) return cached.user;
+  const res = await fetch(`${AUTH_SUPABASE_URL}/auth/v1/user`, {
+    headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${token}` }
+  });
+  if (!res.ok) return null;
+  const user = await res.json();
+  if (tokenCache.size > 500) tokenCache.clear();
+  tokenCache.set(token, { user, exp: Date.now() + 60_000 });
+  return user;
+}
+
+app.get("/api/config", (req, res) => {
+  res.json({
+    authEnabled: AUTH_ENABLED,
+    supabaseUrl: AUTH_ENABLED ? AUTH_SUPABASE_URL : null,
+    supabasePublishableKey: AUTH_ENABLED ? SUPABASE_PUBLISHABLE_KEY : null
+  });
+});
+
+app.use("/api", async (req, res, next) => {
+  if (!AUTH_ENABLED || req.path === "/config") return next();
+
+  const apiKey = req.get("x-api-key");
+  if (API_KEY && apiKey && safeEqual(apiKey, API_KEY)) return next();
+
+  const header = req.get("authorization") || "";
+  const token = header.startsWith("Bearer ")
+    ? header.slice(7)
+    : req.path === "/events"
+      ? req.query.access_token
+      : null;
+  if (!token) return res.status(401).json({ error: "Não autenticado" });
+
+  try {
+    const user = await verifyToken(token);
+    if (!user) return res.status(401).json({ error: "Sessão inválida ou expirada" });
+    if (ALLOWED_EMAILS.length && !ALLOWED_EMAILS.includes(String(user.email || "").toLowerCase())) {
+      return res.status(403).json({ error: "Este e-mail não tem acesso" });
+    }
+    req.user = user;
+    next();
+  } catch (e) {
+    res.status(503).json({ error: "Falha ao validar sessão" });
+  }
+});
 
 await getDb();
 
