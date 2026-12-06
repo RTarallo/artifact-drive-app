@@ -34,6 +34,7 @@ export default function App() {
   const [groupModal, setGroupModal] = useState(null);
   const [groupName, setGroupName] = useState("");
   const [conflictsQueue, setConflictsQueue] = useState([]);
+  const [deleteFolderTarget, setDeleteFolderTarget] = useState(null);
   const [toast, setToast] = useState(null);
 
   const fileInputRef = useRef(null);
@@ -119,13 +120,21 @@ export default function App() {
 
   async function handleFileUpload(files) {
     if (!files?.length) return;
-    const res = await api.uploadFiles(files, getActiveProjectId(), currentFolderId, "check");
-    await refresh();
-    if (res.conflicts?.length > 0) {
-      setConflictsQueue(res.conflicts);
-    }
-    if (res.artifacts?.length > 0) {
-      showToast(`${res.artifacts.length} arquivo(s) salvo(s) no banco`);
+    setIsSyncing(true);
+    showToast(`Enviando ${files.length} arquivo(s)...`);
+    try {
+      const res = await api.uploadFiles(files, getActiveProjectId(), currentFolderId, "check");
+      await refresh();
+      if (res.conflicts?.length > 0) {
+        setConflictsQueue(res.conflicts);
+      }
+      if (res.artifacts?.length > 0) {
+        showToast(`${res.artifacts.length} arquivo(s) salvo(s)`);
+      }
+    } catch (e) {
+      showToast(`Erro no upload: ${e.message}`);
+    } finally {
+      setIsSyncing(false);
     }
   }
 
@@ -242,40 +251,139 @@ export default function App() {
 
   async function handleCreateItem() {
     if (!newName.trim()) return;
+    const name = newName.trim();
+    const type = newType;
+    const content = newContent || (type === "md" ? `# ${name}\n\nEscreva aqui...` : "");
     const project_id = getActiveProjectId();
-    if (newType === "folder") {
-      await api.createFolder({ project_id, parent_id: currentFolderId, name: newName.trim() });
-    } else {
-      await api.createArtifact({
-        project_id,
-        folder_id: currentFolderId,
-        type: newType,
-        title: newName.trim(),
-        content: newContent || (newType === "md" ? `# ${newName.trim()}\n\nEscreva aqui...` : "")
-      });
-    }
+    const tempId = `temp-${Date.now()}`;
+
     setNewModalOpen(false);
     setNewName("");
     setNewContent("");
-    await refresh();
+
+    const prevFolders = folders;
+    const prevArtifacts = artifacts;
+
+    if (type === "folder") {
+      setFolders((list) => [{ id: tempId, project_id, parent_id: currentFolderId, name, color: "#059669" }, ...list]);
+      showToast(`Pasta "${name}" criada`);
+    } else {
+      setArtifacts((list) => [
+        { id: tempId, project_id, folder_id: currentFolderId, type, title: name, content, snippet: content.slice(0, 200), current_version: 1, updated_at: new Date().toISOString() },
+        ...list
+      ]);
+      showToast(`"${name}" criado`);
+    }
+
+    setIsSyncing(true);
+    try {
+      if (type === "folder") {
+        await api.createFolder({ project_id, parent_id: currentFolderId, name });
+      } else {
+        await api.createArtifact({ project_id, folder_id: currentFolderId, type, title: name, content });
+      }
+      await refresh();
+    } catch (e) {
+      setFolders(prevFolders);
+      setArtifacts(prevArtifacts);
+      showToast(`Erro ao criar: ${e.message}`);
+    } finally {
+      setIsSyncing(false);
+    }
   }
 
   async function handleCreateProject() {
     if (!projectName.trim()) return;
-    const proj = await api.createProject(projectName.trim(), projectColor);
+    const name = projectName.trim();
+    const color = projectColor;
+    const tempId = `temp-proj-${Date.now()}`;
+    const prevProjects = projects;
+
     setProjectModalOpen(false);
     setProjectName("");
-    await refresh();
-    setCurrentProjectId(proj.id);
+    setProjects((list) => [...list, { id: tempId, name, color }]);
+    setCurrentProjectId(tempId);
     setCurrentFolderId(null);
-    showToast(`Projeto "${proj.name}" criado`);
+    showToast(`Projeto "${name}" criado`);
+
+    setIsSyncing(true);
+    try {
+      const proj = await api.createProject(name, color);
+      await refresh();
+      setCurrentProjectId(proj.id);
+    } catch (e) {
+      setProjects(prevProjects);
+      setCurrentProjectId("all");
+      showToast(`Erro ao criar projeto: ${e.message}`);
+    } finally {
+      setIsSyncing(false);
+    }
   }
 
   async function handleChangeProject(artifactId, projectId) {
-    await api.updateArtifact(artifactId, { project_id: projectId, folder_id: null });
-    await refresh();
+    const prevArtifacts = artifacts;
+    setArtifacts((list) =>
+      list.map((a) => (a.id === artifactId ? { ...a, project_id: projectId, folder_id: null } : a))
+    );
     setViewingArtifact((prev) => (prev ? { ...prev, project_id: projectId, folder_id: null } : null));
     showToast("Projeto atualizado");
+
+    setIsSyncing(true);
+    try {
+      await api.updateArtifact(artifactId, { project_id: projectId, folder_id: null });
+    } catch (e) {
+      setArtifacts(prevArtifacts);
+      showToast(`Erro ao atualizar projeto: ${e.message}`);
+    } finally {
+      setIsSyncing(false);
+    }
+  }
+
+  async function confirmDeleteFolder() {
+    if (!deleteFolderTarget) return;
+    const folder = deleteFolderTarget;
+    setDeleteFolderTarget(null);
+
+    const prevFolders = folders;
+    const prevArtifacts = artifacts;
+
+    setFolders((list) =>
+      list
+        .filter((f) => f.id !== folder.id)
+        .map((f) => (f.parent_id === folder.id ? { ...f, parent_id: folder.parent_id } : f))
+    );
+    setArtifacts((list) =>
+      list.map((a) => (a.folder_id === folder.id ? { ...a, folder_id: folder.parent_id } : a))
+    );
+    showToast(`Pasta "${folder.name}" removida (itens preservados)`);
+
+    setIsSyncing(true);
+    try {
+      await api.deleteFolder(folder.id);
+    } catch (e) {
+      setFolders(prevFolders);
+      setArtifacts(prevArtifacts);
+      showToast(`Erro ao excluir pasta: ${e.message}`);
+    } finally {
+      setIsSyncing(false);
+    }
+  }
+
+  async function handleDeleteArtifact(id) {
+    const target = artifacts.find((a) => a.id === id);
+    const prevArtifacts = artifacts;
+    setArtifacts((list) => list.filter((a) => a.id !== id));
+    showToast(target ? `"${target.title}" excluído` : "Artefato excluído");
+
+    setIsSyncing(true);
+    try {
+      await api.deleteArtifact(id);
+    } catch (e) {
+      setArtifacts(prevArtifacts);
+      showToast(`Erro ao excluir: ${e.message}`);
+    } finally {
+      setIsSyncing(false);
+    }
   }
 
   const activeProject = projects.find((p) => p.id === currentProjectId);
@@ -494,11 +602,7 @@ export default function App() {
                     }
                     onOpen={setCurrentFolderId}
                     onDropArtifact={handleMoveToFolder}
-                    onDelete={async (id) => {
-                      await api.deleteFolder(id);
-                      await refresh();
-                      showToast("Pasta removida (itens preservados)");
-                    }}
+                    onDelete={() => setDeleteFolderTarget(f)}
                   />
                 ))}
               </div>
@@ -518,11 +622,7 @@ export default function App() {
                     onDragStart={setDraggedId}
                     onDragEnd={() => setDraggedId(null)}
                     onStackDrop={handleStackDrop}
-                    onDelete={async (id) => {
-                      await api.deleteArtifact(id);
-                      await refresh();
-                      showToast("Artefato excluído");
-                    }}
+                    onDelete={handleDeleteArtifact}
                   />
                 ))}
               </div>
@@ -689,6 +789,28 @@ export default function App() {
                 }}
               >
                 Sim, tirar da pasta
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteFolderTarget && (
+        <div className="modal-backdrop" onClick={() => setDeleteFolderTarget(null)}>
+          <div className="dialog-card" onClick={(e) => e.stopPropagation()}>
+            <h3>Excluir pasta "{deleteFolderTarget.name}"?</h3>
+            <p style={{ margin: "0 0 18px", fontSize: 13.5, color: "var(--text-secondary)", lineHeight: 1.5 }}>
+              Os artefatos dentro dela <strong>não serão apagados</strong> — eles voltarão para a raiz ou pasta pai.
+            </p>
+            <div className="dialog-actions">
+              <button className="btn-ghost" onClick={() => setDeleteFolderTarget(null)}>Cancelar</button>
+              <button
+                className="btn-primary"
+                style={{ background: "#DC2626" }}
+                autoFocus
+                onClick={confirmDeleteFolder}
+              >
+                Excluir pasta
               </button>
             </div>
           </div>
