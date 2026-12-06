@@ -28,9 +28,23 @@ function AuthGate() {
   if (!state.ready) return <div className="auth-loading" />;
 
   // Login desativado no servidor: app aberto (modo local/dev)
-  if (!state.client) return <App user={null} onSignOut={null} />;
+  if (!state.client) {
+    if (window.location.pathname === "/" || window.location.pathname === "/login") {
+      window.history.replaceState(null, "", "/overview" + window.location.search);
+    }
+    return <App user={null} onSignOut={null} />;
+  }
 
-  if (!state.session) return <Login client={state.client} />;
+  if (!state.session) {
+    if (window.location.pathname !== "/login") {
+      window.history.replaceState(null, "", "/login");
+    }
+    return <Login client={state.client} />;
+  }
+
+  if (window.location.pathname === "/" || window.location.pathname === "/login") {
+    window.history.replaceState(null, "", "/overview" + window.location.search);
+  }
 
   return (
     <App

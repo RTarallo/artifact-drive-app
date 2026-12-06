@@ -73,7 +73,8 @@ export default function App({ user = null, onSignOut = null }) {
     if (folderId) params.set("folder", folderId);
     if (artifactId) params.set("artifact", artifactId);
     const qs = params.toString();
-    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    const basePath = "/overview";
+    const nextUrl = qs ? `${basePath}?${qs}` : basePath;
     if (nextUrl !== `${window.location.pathname}${window.location.search}`) {
       window.history[replace ? "replaceState" : "pushState"](null, "", nextUrl);
     }
