@@ -37,6 +37,7 @@ export default function App({ user = null, onSignOut = null }) {
   const [groupName, setGroupName] = useState("");
   const [conflictsQueue, setConflictsQueue] = useState([]);
   const [deleteFolderTarget, setDeleteFolderTarget] = useState(null);
+  const [editingProject, setEditingProject] = useState(null);
   const [toast, setToast] = useState(null);
 
   const fileInputRef = useRef(null);
@@ -113,6 +114,7 @@ export default function App({ user = null, onSignOut = null }) {
       setGroupModal(null);
       setRemoveModal(null);
       setDeleteFolderTarget(null);
+      setEditingProject(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -125,7 +127,7 @@ export default function App({ user = null, onSignOut = null }) {
   }
 
   function getActiveProjectId() {
-    return currentProjectId === "all" ? projects[0]?.id || "proj-1" : currentProjectId;
+    return currentProjectId === "all" ? null : currentProjectId;
   }
 
   function getBreadcrumbPath() {
@@ -142,9 +144,9 @@ export default function App({ user = null, onSignOut = null }) {
 
   const query = search.trim().toLowerCase();
   const visibleFolders = folders.filter((f) => {
-    if (currentProjectId !== "all" && f.project_id !== currentProjectId) return false;
     if (filter !== "all" && filter !== "folder") return false;
     if (query) return f.name.toLowerCase().includes(query);
+    if (currentProjectId !== "all" && !currentFolderId) return false;
     return f.parent_id === currentFolderId;
   });
 
@@ -217,19 +219,12 @@ export default function App({ user = null, onSignOut = null }) {
     const folder = folders.find((f) => f.id === folderId);
     const prevArtifacts = artifacts;
     setArtifacts((list) =>
-      list.map((a) =>
-        a.id === artifactId
-          ? { ...a, folder_id: folderId, ...(folder ? { project_id: folder.project_id } : {}) }
-          : a
-      )
+      list.map((a) => (a.id === artifactId ? { ...a, folder_id: folderId } : a))
     );
     showToast(folder ? `Movido para "${folder.name}"` : "Movido para a raiz");
     setIsSyncing(true);
     try {
-      await api.updateArtifact(artifactId, {
-        folder_id: folderId,
-        ...(folder ? { project_id: folder.project_id } : {})
-      });
+      await api.updateArtifact(artifactId, { folder_id: folderId });
     } catch (e) {
       setArtifacts(prevArtifacts);
       showToast(`Erro ao mover: ${e.message}`);
@@ -357,6 +352,25 @@ export default function App({ user = null, onSignOut = null }) {
     }
   }
 
+  async function handleUpdateProject() {
+    if (!editingProject || !editingProject.name.trim()) return;
+    const { id, name, color } = editingProject;
+    const cleanName = name.trim();
+    const prevProjects = projects;
+    setEditingProject(null);
+    setProjects((list) => list.map((p) => (p.id === id ? { ...p, name: cleanName, color } : p)));
+    showToast(`Projeto "${cleanName}" atualizado`);
+    setIsSyncing(true);
+    try {
+      await api.updateProject(id, { name: cleanName, color });
+    } catch (e) {
+      setProjects(prevProjects);
+      showToast(`Erro ao editar projeto: ${e.message}`);
+    } finally {
+      setIsSyncing(false);
+    }
+  }
+
   async function handleChangeProject(artifactId, projectId) {
     const prevArtifacts = artifacts;
     setArtifacts((list) =>
@@ -443,13 +457,18 @@ export default function App({ user = null, onSignOut = null }) {
           setCurrentProjectId(id);
           setCurrentFolderId(null);
         }}
-        onSelectFolder={(projectId, folderId) => {
-          setCurrentProjectId(projectId);
+        onSelectFolder={(folderId) => {
+          setCurrentProjectId("all");
           setCurrentFolderId(folderId);
         }}
         onSelectFilter={setFilter}
         onOpenNew={() => setNewModalOpen(true)}
+        onOpenNewFolder={() => {
+          setNewType("folder");
+          setNewModalOpen(true);
+        }}
         onOpenNewProject={() => setProjectModalOpen(true)}
+        onEditProject={(p) => setEditingProject({ id: p.id, name: p.name, color: p.color })}
       />
 
       <main className="main">
@@ -892,6 +911,45 @@ export default function App({ user = null, onSignOut = null }) {
               <button className="btn-danger" autoFocus onClick={confirmDeleteFolder}>
                 Excluir pasta
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {editingProject && (
+        <div className="modal-backdrop" onClick={() => setEditingProject(null)}>
+          <div className="dialog-card" onClick={(e) => e.stopPropagation()}>
+            <div className="dialog-header">
+              <h3>Editar Projeto</h3>
+              <button className="dialog-close" onClick={() => setEditingProject(null)}><X size={15} /></button>
+            </div>
+            <div className="dialog-body">
+              <div className="field">
+                <label>Nome</label>
+                <input
+                  autoFocus
+                  value={editingProject.name}
+                  onChange={(e) => setEditingProject((p) => ({ ...p, name: e.target.value }))}
+                  onKeyDown={(e) => e.key === "Enter" && handleUpdateProject()}
+                />
+              </div>
+              <div className="field">
+                <label>Cor</label>
+                <select
+                  value={editingProject.color}
+                  onChange={(e) => setEditingProject((p) => ({ ...p, color: e.target.value }))}
+                >
+                  <option value="#059669">Esmeralda</option>
+                  <option value="#EA580C">Laranja</option>
+                  <option value="#0EA5E9">Azul</option>
+                  <option value="#7C3AED">Violeta</option>
+                  <option value="#E63888">Magenta</option>
+                </select>
+              </div>
+            </div>
+            <div className="dialog-footer">
+              <button className="btn-ghost" onClick={() => setEditingProject(null)}>Cancelar</button>
+              <button className="btn-primary" onClick={handleUpdateProject}>Salvar</button>
             </div>
           </div>
         </div>

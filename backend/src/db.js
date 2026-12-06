@@ -57,7 +57,7 @@ export async function getDb() {
       CREATE TABLE IF NOT EXISTS folders (
         id TEXT PRIMARY KEY,
         owner_id TEXT NOT NULL DEFAULT '${DEFAULT_OWNER_ID}',
-        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
         parent_id TEXT,
         name TEXT NOT NULL,
         color TEXT NOT NULL DEFAULT '#1A73E8',
@@ -66,7 +66,7 @@ export async function getDb() {
       CREATE TABLE IF NOT EXISTS artifacts (
         id TEXT PRIMARY KEY,
         owner_id TEXT NOT NULL DEFAULT '${DEFAULT_OWNER_ID}',
-        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
         folder_id TEXT,
         type TEXT NOT NULL CHECK(type IN ('html', 'md')),
         title TEXT NOT NULL,
@@ -98,6 +98,8 @@ export async function getDb() {
       ALTER TABLE projects ADD COLUMN IF NOT EXISTS owner_id TEXT NOT NULL DEFAULT '${DEFAULT_OWNER_ID}';
       ALTER TABLE folders ADD COLUMN IF NOT EXISTS owner_id TEXT NOT NULL DEFAULT '${DEFAULT_OWNER_ID}';
       ALTER TABLE artifacts ADD COLUMN IF NOT EXISTS owner_id TEXT NOT NULL DEFAULT '${DEFAULT_OWNER_ID}';
+      ALTER TABLE folders ALTER COLUMN project_id DROP NOT NULL;
+      ALTER TABLE artifacts ALTER COLUMN project_id DROP NOT NULL;
     `);
 
     if (USE_SUPABASE_STORAGE) {
@@ -133,16 +135,15 @@ export async function getDb() {
     );
     CREATE TABLE IF NOT EXISTS folders (
       id TEXT PRIMARY KEY,
-      project_id TEXT NOT NULL,
+      project_id TEXT,
       parent_id TEXT,
       name TEXT NOT NULL,
       color TEXT NOT NULL DEFAULT '#1A73E8',
-      created_at TEXT NOT NULL,
-      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+      created_at TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS artifacts (
       id TEXT PRIMARY KEY,
-      project_id TEXT NOT NULL,
+      project_id TEXT,
       folder_id TEXT,
       type TEXT NOT NULL CHECK(type IN ('html', 'md')),
       title TEXT NOT NULL,

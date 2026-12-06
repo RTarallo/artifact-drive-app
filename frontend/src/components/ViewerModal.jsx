@@ -120,10 +120,11 @@ export default function ViewerModal({
             </button>
 
             <select
-              value={artifact.project_id}
-              onChange={(e) => onChangeProject(artifact.id, e.target.value)}
+              value={artifact.project_id || ""}
+              onChange={(e) => onChangeProject(artifact.id, e.target.value || null)}
               className="viewer-select"
             >
+              <option value="">Sem projeto</option>
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>{p.name}</option>
               ))}

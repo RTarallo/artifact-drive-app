@@ -170,7 +170,7 @@ app.get("/api/workspace", async (req, res) => {
 // Criar projeto
 app.post("/api/projects", async (req, res) => {
   const ownerId = getOwnerId(req);
-  const { name, color = "#E63888" } = req.body;
+  const { name, color = "#059669" } = req.body;
   if (!name?.trim()) return res.status(400).json({ error: "Nome obrigatório" });
   const id = `proj-${Date.now()}`;
   const now = new Date().toISOString();
@@ -180,11 +180,24 @@ app.post("/api/projects", async (req, res) => {
   res.status(201).json({ id, owner_id: ownerId, name: name.trim(), color, created_at: now });
 });
 
-// Criar pasta
+// Editar nome/cor do projeto
+app.patch("/api/projects/:id", async (req, res) => {
+  const ownerId = getOwnerId(req);
+  const existing = (await queryAll("SELECT * FROM projects WHERE id = ? AND owner_id = ?", [req.params.id, ownerId]))[0];
+  if (!existing) return res.status(404).json({ error: "Projeto não encontrado" });
+  const name = req.body.name?.trim() || existing.name;
+  const color = req.body.color || existing.color;
+  await runSql("UPDATE projects SET name = ?, color = ? WHERE id = ? AND owner_id = ?", [name, color, existing.id, ownerId]);
+  persistDb();
+  broadcastEvent(ownerId, "project_updated", { title: name, message: `Projeto "${name}" atualizado` });
+  res.json({ ...existing, name, color });
+});
+
+// Criar pasta (independente de projeto)
 app.post("/api/folders", async (req, res) => {
   const ownerId = getOwnerId(req);
-  const { project_id, parent_id = null, name, color = "#1A73E8" } = req.body;
-  if (!name?.trim() || !project_id) return res.status(400).json({ error: "Dados inválidos" });
+  const { project_id = null, parent_id = null, name, color = "#059669" } = req.body;
+  if (!name?.trim()) return res.status(400).json({ error: "Nome obrigatório" });
   const id = `f-${Date.now()}`;
   const now = new Date().toISOString();
   await runSql(
@@ -205,7 +218,7 @@ app.post("/api/folders/suggest", (req, res) => {
 // Agrupar artefatos em uma nova pasta (Juntar = Pasta)
 app.post("/api/folders/group", async (req, res) => {
   const ownerId = getOwnerId(req);
-  const { artifactIds = [], name, project_id, parent_id = null, color = "#1A73E8" } = req.body;
+  const { artifactIds = [], name, project_id = null, parent_id = null, color = "#059669" } = req.body;
   if (!Array.isArray(artifactIds) || artifactIds.length < 2 || !name?.trim()) {
     return res.status(400).json({ error: "Informe ao menos 2 artefatos e o nome da pasta" });
   }
@@ -219,9 +232,8 @@ app.post("/api/folders/group", async (req, res) => {
   );
 
   for (const id of artifactIds) {
-    await runSql("UPDATE artifacts SET folder_id = ?, project_id = ?, updated_at = ? WHERE id = ? AND owner_id = ?", [
+    await runSql("UPDATE artifacts SET folder_id = ?, updated_at = ? WHERE id = ? AND owner_id = ?", [
       folderId,
-      project_id,
       now,
       id,
       ownerId
@@ -270,12 +282,8 @@ async function archiveAndUpdateArtifact(existing, newContent, newTitle, note = "
 // Upload em lote (multipart/form-data) ou criação via JSON (com detecção de conflito)
 app.post("/api/artifacts/batch", upload.array("files"), async (req, res) => {
   const ownerId = getOwnerId(req);
-  await ensureUserStarterProject(ownerId);
-  let projectId = req.body.project_id;
-  if (!projectId) {
-    const firstProj = (await queryAll("SELECT id FROM projects WHERE owner_id = ? ORDER BY created_at ASC LIMIT 1", [ownerId]))[0];
-    projectId = firstProj?.id;
-  }
+  const rawProj = req.body.project_id;
+  const projectId = rawProj && rawProj !== "null" && rawProj !== "all" ? rawProj : null;
   const folderId = req.body.folder_id && req.body.folder_id !== "null" ? req.body.folder_id : null;
   const checkConflicts = req.body.conflictMode === "check";
   const now = new Date().toISOString();

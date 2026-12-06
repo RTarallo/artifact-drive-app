@@ -27,6 +27,13 @@ export const api = {
       body: JSON.stringify({ name, color })
     }),
 
+  updateProject: (id, payload) =>
+    req(`/projects/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    }),
+
   createFolder: (payload) =>
     req("/folders", {
       method: "POST",
@@ -50,7 +57,7 @@ export const api = {
 
   uploadFiles: (files, projectId, folderId, conflictMode = "check") => {
     const form = new FormData();
-    form.append("project_id", projectId);
+    form.append("project_id", projectId ?? "null");
     form.append("folder_id", folderId ?? "null");
     form.append("conflictMode", conflictMode);
     Array.from(files).forEach((f) => form.append("files", f));

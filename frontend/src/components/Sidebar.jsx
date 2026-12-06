@@ -6,6 +6,7 @@ import {
   FileText,
   Folder,
   Globe,
+  PencilSimple,
   Plus,
   SignOut,
   SquaresFour,
@@ -27,21 +28,14 @@ export default function Sidebar({
   onSelectFolder,
   onSelectFilter,
   onOpenNew,
-  onOpenNewProject
+  onOpenNewFolder,
+  onOpenNewProject,
+  onEditProject
 }) {
-  const [expanded, setExpanded] = useState({});
+  const [foldersOpen, setFoldersOpen] = useState(true);
   const htmlCount = artifacts.filter((a) => a.type === "html").length;
   const mdCount = artifacts.filter((a) => a.type === "md").length;
-
-  function toggleExpand(projectId, e) {
-    e.stopPropagation();
-    setExpanded((prev) => ({ ...prev, [projectId]: !isProjectExpanded(projectId, prev) }));
-  }
-
-  function isProjectExpanded(projectId, state = expanded) {
-    if (state[projectId] !== undefined) return state[projectId];
-    return currentProjectId === projectId || projects[0]?.id === projectId;
-  }
+  const rootFolders = folders.filter((f) => !f.parent_id);
 
   return (
     <aside className="sidebar">
@@ -59,7 +53,7 @@ export default function Sidebar({
 
       <div className="sidebar-nav">
         <button
-          className={`sidebar-item ${currentProjectId === "all" && filter === "all" ? "active" : ""}`}
+          className={`sidebar-item ${currentProjectId === "all" && !currentFolderId && filter === "all" ? "active" : ""}`}
           onClick={() => {
             onSelectProject("all");
             onSelectFilter("all");
@@ -68,7 +62,7 @@ export default function Sidebar({
           <span className="sidebar-item-left">
             <SquaresFour
               size={15}
-              weight={currentProjectId === "all" && filter === "all" ? "fill" : "regular"}
+              weight={currentProjectId === "all" && !currentFolderId && filter === "all" ? "fill" : "regular"}
             />
             <span>Todos os artefatos</span>
           </span>
@@ -111,6 +105,7 @@ export default function Sidebar({
           <span className="count-badge">{mdCount}</span>
         </button>
 
+        {/* Projetos (maiores, editáveis, independentes das pastas) */}
         <div className="nav-section-header" style={{ marginTop: 14 }}>
           <span className="nav-section-title">Projetos</span>
           <button className="add-proj-btn" onClick={onOpenNewProject}>
@@ -122,84 +117,98 @@ export default function Sidebar({
           <div style={{ padding: "4px 6px" }}>
             <div className="skeleton skeleton-sidebar-item" />
             <div className="skeleton skeleton-sidebar-item" />
-            <div className="skeleton skeleton-sidebar-item" />
           </div>
         ) : (
           projects.map((p) => {
             const count = artifacts.filter((a) => a.project_id === p.id).length;
-            const projFolders = folders.filter((f) => f.project_id === p.id && !f.parent_id);
             const isProjActive = currentProjectId === p.id && !currentFolderId;
-            const isOpen = isProjectExpanded(p.id);
             const initial = (p.name || "P").trim().charAt(0).toUpperCase();
 
             return (
-              <div key={p.id}>
-                <div className="project-tree-row">
-                  <button
-                    className={`tree-toggle ${projFolders.length === 0 ? "empty" : ""}`}
-                    onClick={(e) => toggleExpand(p.id, e)}
-                    title={isOpen ? "Recolher pastas" : "Expandir pastas"}
-                  >
-                    {isOpen ? <CaretDown size={11} weight="bold" /> : <CaretRight size={11} weight="bold" />}
-                  </button>
-
-                  <button
-                    className={`sidebar-item ${isProjActive ? "active" : ""}`}
-                    onClick={() => {
-                      onSelectProject(p.id);
-                      onSelectFilter("all");
-                      if (projFolders.length > 0) {
-                        setExpanded((prev) => ({ ...prev, [p.id]: true }));
-                      }
+              <div
+                key={p.id}
+                role="button"
+                tabIndex={0}
+                className={`sidebar-item sidebar-project-item ${isProjActive ? "active" : ""}`}
+                onClick={() => {
+                  onSelectProject(p.id);
+                  onSelectFilter("all");
+                }}
+              >
+                <span className="sidebar-item-left">
+                  <span
+                    className="project-monogram"
+                    style={{
+                      background: isProjActive ? "#059669" : `${p.color}18`,
+                      color: isProjActive ? "#FFFFFF" : p.color
                     }}
                   >
-                    <span className="sidebar-item-left">
-                      <span
-                        className="project-monogram"
-                        style={{
-                          background: isProjActive ? "#059669" : `${p.color}18`,
-                          color: isProjActive ? "#FFFFFF" : p.color
-                        }}
-                      >
-                        {initial}
-                      </span>
-                      <span>{p.name}</span>
-                    </span>
-                    <span className="count-badge">{count}</span>
+                    {initial}
+                  </span>
+                  <span>{p.name}</span>
+                </span>
+                <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                  <button
+                    className="project-edit-btn"
+                    title="Editar projeto"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onEditProject(p);
+                    }}
+                  >
+                    <PencilSimple size={12} weight="regular" />
                   </button>
+                  <span className="count-badge">{count}</span>
                 </div>
-
-                {isOpen && projFolders.length > 0 && (
-                  <div className="sidebar-subfolders">
-                    {projFolders.map((f) => {
-                      const fCount = artifacts.filter((a) => a.folder_id === f.id).length;
-                      const isFolderActive = currentFolderId === f.id;
-                      return (
-                        <button
-                          key={f.id}
-                          className={`sidebar-folder-item ${isFolderActive ? "active" : ""}`}
-                          onClick={() => {
-                            onSelectFolder(p.id, f.id);
-                            onSelectFilter("all");
-                          }}
-                        >
-                          <span className="sidebar-item-left">
-                            <Folder
-                              size={13}
-                              weight={isFolderActive ? "fill" : "duotone"}
-                              color={isFolderActive ? "#065F46" : f.color || "#71717A"}
-                            />
-                            <span>{f.name}</span>
-                          </span>
-                          <span className="count-badge">{fCount}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
               </div>
             );
           })
+        )}
+
+        {/* Pastas (seção separada e retrátil, sem vínculo obrigatório com projeto) */}
+        <div className="nav-section-header" style={{ marginTop: 14 }}>
+          <button className="nav-collapse-btn" onClick={() => setFoldersOpen((v) => !v)}>
+            {foldersOpen ? <CaretDown size={11} weight="bold" /> : <CaretRight size={11} weight="bold" />}
+            <span className="nav-section-title">Pastas</span>
+          </button>
+          <button className="add-proj-btn" onClick={onOpenNewFolder}>
+            + Pasta
+          </button>
+        </div>
+
+        {foldersOpen && (
+          <div className="sidebar-folders-list">
+            {rootFolders.length === 0 ? (
+              <div style={{ fontSize: 12, color: "var(--text-secondary)", padding: "4px 10px" }}>
+                Nenhuma pasta
+              </div>
+            ) : (
+              rootFolders.map((f) => {
+                const fCount = artifacts.filter((a) => a.folder_id === f.id).length;
+                const isFolderActive = currentFolderId === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    className={`sidebar-folder-item ${isFolderActive ? "active" : ""}`}
+                    onClick={() => {
+                      onSelectFolder(f.id);
+                      onSelectFilter("all");
+                    }}
+                  >
+                    <span className="sidebar-item-left">
+                      <Folder
+                        size={14}
+                        weight={isFolderActive ? "fill" : "duotone"}
+                        color={isFolderActive ? "#065F46" : f.color || "#71717A"}
+                      />
+                      <span>{f.name}</span>
+                    </span>
+                    <span className="count-badge">{fCount}</span>
+                  </button>
+                );
+              })
+            )}
+          </div>
         )}
       </div>
 
