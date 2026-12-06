@@ -1,6 +1,5 @@
 import initSqlJs from "sql.js";
 import pg from "pg";
-import { createClient } from "@supabase/supabase-js";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -13,11 +12,21 @@ const STORAGE_DIR = path.join(ROOT_DIR, "storage");
 const DB_PATH = path.join(DATA_DIR, "artifact-drive.sqlite");
 
 const USE_PG = Boolean(process.env.DATABASE_URL);
+const SUPABASE_URL = process.env.SUPABASE_URL?.replace(/\/$/, "");
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY;
 const SUPABASE_BUCKET = process.env.SUPABASE_BUCKET || "artifacts";
-const supabase =
-  process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_KEY
-    ? createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY)
-    : null;
+const USE_SUPABASE_STORAGE = Boolean(SUPABASE_URL && SUPABASE_KEY);
+
+async function sbFetch(endpoint, options = {}) {
+  return fetch(`${SUPABASE_URL}/storage/v1${endpoint}`, {
+    ...options,
+    headers: {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${SUPABASE_KEY}`,
+      ...(options.headers || {})
+    }
+  });
+}
 
 let sqliteDb = null;
 let pgPool = null;
@@ -80,8 +89,12 @@ export async function getDb() {
       );
     `);
 
-    if (supabase) {
-      await supabase.storage.createBucket(SUPABASE_BUCKET, { public: false }).catch(() => {});
+    if (USE_SUPABASE_STORAGE) {
+      await sbFetch("/bucket", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: SUPABASE_BUCKET, name: SUPABASE_BUCKET, public: false })
+      }).catch(() => {});
     }
 
     await seedIfEmpty();
@@ -167,12 +180,14 @@ export function persistDb() {
 }
 
 export async function saveStorageFile(key, content) {
-  if (supabase) {
+  if (USE_SUPABASE_STORAGE) {
     const contentType = key.endsWith(".html") ? "text/html; charset=utf-8" : "text/markdown; charset=utf-8";
-    const { error } = await supabase.storage
-      .from(SUPABASE_BUCKET)
-      .upload(key, Buffer.from(content, "utf-8"), { contentType, upsert: true });
-    if (error) throw new Error(`Supabase Storage upload error: ${error.message}`);
+    const res = await sbFetch(`/object/${SUPABASE_BUCKET}/${key}`, {
+      method: "POST",
+      headers: { "Content-Type": contentType, "x-upsert": "true" },
+      body: content
+    });
+    if (!res.ok) throw new Error(`Supabase Storage upload error: ${await res.text()}`);
     return;
   }
   const fullPath = path.join(STORAGE_DIR, key);
@@ -182,10 +197,10 @@ export async function saveStorageFile(key, content) {
 
 export async function readStorageFile(key) {
   if (!key) return "";
-  if (supabase) {
-    const { data, error } = await supabase.storage.from(SUPABASE_BUCKET).download(key);
-    if (error || !data) return "";
-    return await data.text();
+  if (USE_SUPABASE_STORAGE) {
+    const res = await sbFetch(`/object/${SUPABASE_BUCKET}/${key}`);
+    if (!res.ok) return "";
+    return await res.text();
   }
   const fullPath = path.join(STORAGE_DIR, key);
   if (!fs.existsSync(fullPath)) return "";
@@ -194,8 +209,8 @@ export async function readStorageFile(key) {
 
 export async function deleteStorageFile(key) {
   if (!key) return;
-  if (supabase) {
-    await supabase.storage.from(SUPABASE_BUCKET).remove([key]);
+  if (USE_SUPABASE_STORAGE) {
+    await sbFetch(`/object/${SUPABASE_BUCKET}/${key}`, { method: "DELETE" });
     return;
   }
   const fullPath = path.join(STORAGE_DIR, key);
