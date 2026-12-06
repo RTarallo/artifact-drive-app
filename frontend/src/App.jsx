@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { FileText, FolderPlus, Globe, MagnifyingGlass, UploadSimple } from "@phosphor-icons/react";
+import { FileText, FolderPlus, Globe, MagnifyingGlass, UploadSimple, X } from "@phosphor-icons/react";
 import { api } from "./api";
 import Sidebar from "./components/Sidebar";
 import FolderCard from "./components/FolderCard";
@@ -82,6 +82,20 @@ export default function App() {
       }
     });
     return () => events.close();
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      setViewingArtifact(null);
+      setNewModalOpen(false);
+      setProjectModalOpen(false);
+      setGroupModal(null);
+      setRemoveModal(null);
+      setDeleteFolderTarget(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   function showToast(msg) {
@@ -676,26 +690,31 @@ export default function App() {
       {newModalOpen && (
         <div className="modal-backdrop" onClick={() => setNewModalOpen(false)}>
           <div className="dialog-card" onClick={(e) => e.stopPropagation()}>
-            <h3>Novo item</h3>
-            <div className="field">
-              <label>Tipo</label>
-              <select value={newType} onChange={(e) => setNewType(e.target.value)}>
-                <option value="folder">Pasta</option>
-                <option value="md">Markdown (.md)</option>
-                <option value="html">Canvas HTML (.html)</option>
-              </select>
+            <div className="dialog-header">
+              <h3>Novo item</h3>
+              <button className="dialog-close" onClick={() => setNewModalOpen(false)}><X size={15} /></button>
             </div>
-            <div className="field">
-              <label>Nome</label>
-              <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Ex: Arquitetura v2" />
-            </div>
-            {newType !== "folder" && (
+            <div className="dialog-body">
               <div className="field">
-                <label>Conteúdo</label>
-                <textarea rows={5} value={newContent} onChange={(e) => setNewContent(e.target.value)} />
+                <label>Tipo</label>
+                <select value={newType} onChange={(e) => setNewType(e.target.value)}>
+                  <option value="folder">Pasta</option>
+                  <option value="md">Markdown (.md)</option>
+                  <option value="html">Canvas HTML (.html)</option>
+                </select>
               </div>
-            )}
-            <div className="dialog-actions">
+              <div className="field">
+                <label>Nome</label>
+                <input autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && newType === "folder" && handleCreateItem()} placeholder="Ex: Arquitetura v2" />
+              </div>
+              {newType !== "folder" && (
+                <div className="field">
+                  <label>Conteúdo</label>
+                  <textarea rows={5} value={newContent} onChange={(e) => setNewContent(e.target.value)} />
+                </div>
+              )}
+            </div>
+            <div className="dialog-footer">
               <button className="btn-ghost" onClick={() => setNewModalOpen(false)}>Cancelar</button>
               <button className="btn-primary" onClick={handleCreateItem}>Criar</button>
             </div>
@@ -706,20 +725,25 @@ export default function App() {
       {groupModal && (
         <div className="modal-backdrop" onClick={() => setGroupModal(null)}>
           <div className="dialog-card" onClick={(e) => e.stopPropagation()}>
-            <h3>Criar pasta com esses artefatos</h3>
-            <p style={{ margin: "0 0 14px", fontSize: 13, color: "var(--text-secondary)" }}>
-              Agrupando "{groupModal.source.title}" + "{groupModal.target.title}"
-            </p>
-            <div className="field">
-              <label>Nome sugerido da pasta</label>
-              <input
-                autoFocus
-                value={groupName}
-                onChange={(e) => setGroupName(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && confirmGroup()}
-              />
+            <div className="dialog-header">
+              <h3>Criar pasta com esses artefatos</h3>
+              <button className="dialog-close" onClick={() => setGroupModal(null)}><X size={15} /></button>
             </div>
-            <div className="dialog-actions">
+            <div className="dialog-body">
+              <p className="dialog-desc">
+                Agrupando <strong>{groupModal.source.title}</strong> + <strong>{groupModal.target.title}</strong>
+              </p>
+              <div className="field">
+                <label>Nome sugerido da pasta</label>
+                <input
+                  autoFocus
+                  value={groupName}
+                  onChange={(e) => setGroupName(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && confirmGroup()}
+                />
+              </div>
+            </div>
+            <div className="dialog-footer">
               <button className="btn-ghost" onClick={() => setGroupModal(null)}>Cancelar</button>
               <button className="btn-primary" onClick={confirmGroup}>Criar pasta</button>
             </div>
@@ -730,29 +754,34 @@ export default function App() {
       {projectModalOpen && (
         <div className="modal-backdrop" onClick={() => setProjectModalOpen(false)}>
           <div className="dialog-card" onClick={(e) => e.stopPropagation()}>
-            <h3>Novo Projeto</h3>
-            <div className="field">
-              <label>Nome</label>
-              <input
-                autoFocus
-                value={projectName}
-                onChange={(e) => setProjectName(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleCreateProject()}
-                placeholder="Ex: App Mobile"
-              />
+            <div className="dialog-header">
+              <h3>Novo Projeto</h3>
+              <button className="dialog-close" onClick={() => setProjectModalOpen(false)}><X size={15} /></button>
             </div>
-            <div className="field">
-              <label>Cor</label>
-              <select value={projectColor} onChange={(e) => setProjectColor(e.target.value)}>
-                <option value="#E63888">Magenta</option>
-                <option value="#4F46E5">Índigo</option>
-                <option value="#10B981">Esmeralda</option>
-                <option value="#F59E0B">Âmbar</option>
-              </select>
+            <div className="dialog-body">
+              <div className="field">
+                <label>Nome</label>
+                <input
+                  autoFocus
+                  value={projectName}
+                  onChange={(e) => setProjectName(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && handleCreateProject()}
+                  placeholder="Ex: App Mobile"
+                />
+              </div>
+              <div className="field">
+                <label>Cor</label>
+                <select value={projectColor} onChange={(e) => setProjectColor(e.target.value)}>
+                  <option value="#059669">Esmeralda</option>
+                  <option value="#EA580C">Laranja</option>
+                  <option value="#0EA5E9">Azul</option>
+                  <option value="#7C3AED">Violeta</option>
+                </select>
+              </div>
             </div>
-            <div className="dialog-actions">
+            <div className="dialog-footer">
               <button className="btn-ghost" onClick={() => setProjectModalOpen(false)}>Cancelar</button>
-              <button className="btn-primary" onClick={handleCreateProject}>Criar</button>
+              <button className="btn-primary" onClick={handleCreateProject}>Criar projeto</button>
             </div>
           </div>
         </div>
@@ -761,15 +790,20 @@ export default function App() {
       {conflictsQueue.length > 0 && (
         <div className="modal-backdrop">
           <div className="dialog-card" style={{ maxWidth: 480 }}>
-            <h3>Artefato parecido encontrado</h3>
-            <p style={{ margin: "0 0 12px", fontSize: 13.5, color: "var(--text-body)", lineHeight: 1.5 }}>
-              Você subiu <strong>{conflictsQueue[0].incoming.title}</strong>, mas já existe{" "}
-              <strong>{conflictsQueue[0].existingArtifact.title}</strong> (v{conflictsQueue[0].existingArtifact.current_version}) neste projeto.
-            </p>
-            <p style={{ margin: "0 0 18px", fontSize: 12.5, color: "var(--text-secondary)" }}>
-              Se atualizar, a versão anterior fica salva no histórico e pode ser restaurada a qualquer momento.
-            </p>
-            <div className="dialog-actions" style={{ justifyContent: "space-between" }}>
+            <div className="dialog-header">
+              <h3>Artefato parecido encontrado</h3>
+              <button className="dialog-close" onClick={() => resolveConflict("skip")}><X size={15} /></button>
+            </div>
+            <div className="dialog-body">
+              <p className="dialog-desc">
+                Você subiu <strong>{conflictsQueue[0].incoming.title}</strong>, mas já existe{" "}
+                <strong>{conflictsQueue[0].existingArtifact.title}</strong> (v{conflictsQueue[0].existingArtifact.current_version}) neste projeto.
+              </p>
+              <p className="dialog-desc" style={{ marginBottom: 0 }}>
+                Se atualizar, a versão anterior fica salva no histórico e pode ser restaurada a qualquer momento.
+              </p>
+            </div>
+            <div className="dialog-footer" style={{ justifyContent: "space-between" }}>
               <button className="btn-ghost" onClick={() => resolveConflict("skip")}>Ignorar</button>
               <div style={{ display: "flex", gap: 8 }}>
                 <button className="btn-ghost" onClick={() => resolveConflict("keep_both")}>Salvar como novo</button>
@@ -785,12 +819,17 @@ export default function App() {
       {removeModal && (
         <div className="modal-backdrop" onClick={() => setRemoveModal(null)}>
           <div className="dialog-card" onClick={(e) => e.stopPropagation()}>
-            <h3>Tirar artefato da pasta?</h3>
-            <p style={{ margin: "0 0 18px", fontSize: 13.5, color: "var(--text-body)", lineHeight: 1.5 }}>
-              Deseja mover <strong>{removeModal.artifact.title}</strong> para fora da pasta{" "}
-              <strong>{removeModal.folderName}</strong>?
-            </p>
-            <div className="dialog-actions">
+            <div className="dialog-header">
+              <h3>Tirar artefato da pasta?</h3>
+              <button className="dialog-close" onClick={() => setRemoveModal(null)}><X size={15} /></button>
+            </div>
+            <div className="dialog-body">
+              <p className="dialog-desc" style={{ marginBottom: 0 }}>
+                Deseja mover <strong>{removeModal.artifact.title}</strong> para fora da pasta{" "}
+                <strong>{removeModal.folderName}</strong>?
+              </p>
+            </div>
+            <div className="dialog-footer">
               <button className="btn-ghost" onClick={() => setRemoveModal(null)}>Cancelar</button>
               <button
                 className="btn-primary"
@@ -811,18 +850,18 @@ export default function App() {
       {deleteFolderTarget && (
         <div className="modal-backdrop" onClick={() => setDeleteFolderTarget(null)}>
           <div className="dialog-card" onClick={(e) => e.stopPropagation()}>
-            <h3>Excluir pasta "{deleteFolderTarget.name}"?</h3>
-            <p style={{ margin: "0 0 18px", fontSize: 13.5, color: "var(--text-secondary)", lineHeight: 1.5 }}>
-              Os artefatos dentro dela <strong>não serão apagados</strong> — eles voltarão para a raiz ou pasta pai.
-            </p>
-            <div className="dialog-actions">
+            <div className="dialog-header">
+              <h3>Excluir pasta "{deleteFolderTarget.name}"?</h3>
+              <button className="dialog-close" onClick={() => setDeleteFolderTarget(null)}><X size={15} /></button>
+            </div>
+            <div className="dialog-body">
+              <p className="dialog-desc" style={{ marginBottom: 0 }}>
+                Os artefatos dentro dela <strong>não serão apagados</strong> — eles voltarão para a raiz ou pasta pai.
+              </p>
+            </div>
+            <div className="dialog-footer">
               <button className="btn-ghost" onClick={() => setDeleteFolderTarget(null)}>Cancelar</button>
-              <button
-                className="btn-primary"
-                style={{ background: "#DC2626" }}
-                autoFocus
-                onClick={confirmDeleteFolder}
-              >
+              <button className="btn-danger" autoFocus onClick={confirmDeleteFolder}>
                 Excluir pasta
               </button>
             </div>

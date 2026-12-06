@@ -107,10 +107,8 @@ export default function ViewerModal({
     <div className="modal-backdrop" onClick={onClose}>
       <div className="viewer-modal" onClick={(e) => e.stopPropagation()}>
         <div className="viewer-header">
-          <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-            <h3 style={{ margin: 0, fontSize: 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {artifact.title}
-            </h3>
+          <div className="viewer-title-group">
+            <h3 className="viewer-title">{artifact.title}</h3>
 
             <button
               className="id-chip"
@@ -153,7 +151,7 @@ export default function ViewerModal({
             )}
           </div>
 
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <div className="viewer-actions">
             {viewingOldVersion ? (
               <button className="btn-primary" disabled={saving} onClick={handleRestore} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                 <ArrowCounterClockwise size={14} weight="bold" />
