@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Search, Upload } from "lucide-react";
+import { FileText, FolderPlus, Globe, Search, Upload } from "lucide-react";
 import { api } from "./api";
 import Sidebar from "./components/Sidebar";
 import FolderCard from "./components/FolderCard";
@@ -361,7 +361,7 @@ export default function App() {
         >
           <div className="filter-pills-wrap">
             {[
-              ["all", "Tudo"],
+              ["all", "Todos"],
               ["folder", "Pastas"],
               ["html", "Canvas HTML"],
               ["md", "Markdown (.md)"]
@@ -375,6 +375,59 @@ export default function App() {
               </button>
             ))}
           </div>
+
+          {!currentFolderId && !query && (
+            <div className="create-strip">
+              <div className="create-strip-label">Crie algo novo</div>
+              <div className="create-tiles">
+                <button
+                  className="create-tile"
+                  onClick={() => {
+                    setNewType("md");
+                    setNewModalOpen(true);
+                  }}
+                >
+                  <div className="create-tile-box tile-blue">
+                    <FileText size={26} />
+                  </div>
+                  <span className="create-tile-name">Documento (.md)</span>
+                </button>
+
+                <button
+                  className="create-tile"
+                  onClick={() => {
+                    setNewType("html");
+                    setNewModalOpen(true);
+                  }}
+                >
+                  <div className="create-tile-box tile-peach">
+                    <Globe size={26} />
+                  </div>
+                  <span className="create-tile-name">Canvas HTML</span>
+                </button>
+
+                <button
+                  className="create-tile"
+                  onClick={() => {
+                    setNewType("folder");
+                    setNewModalOpen(true);
+                  }}
+                >
+                  <div className="create-tile-box tile-violet">
+                    <FolderPlus size={26} />
+                  </div>
+                  <span className="create-tile-name">Nova Pasta</span>
+                </button>
+
+                <button className="create-tile" onClick={() => fileInputRef.current?.click()}>
+                  <div className="create-tile-box tile-mint">
+                    <Upload size={26} />
+                  </div>
+                  <span className="create-tile-name">Importar Arquivo</span>
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="breadcrumb">
             <button

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Download } from "lucide-react";
+import { Download, FileText, Globe } from "lucide-react";
 import { api } from "../api";
 
 export default function ArtifactCard({
@@ -13,6 +13,10 @@ export default function ArtifactCard({
 }) {
   const [isStackOver, setIsStackOver] = useState(false);
   const isDragging = draggedId === artifact.id;
+  const dateLabel = new Date(artifact.updated_at).toLocaleDateString("pt-BR", {
+    day: "numeric",
+    month: "short"
+  });
 
   return (
     <div
@@ -69,26 +73,27 @@ export default function ArtifactCard({
         <Download size={13} />
       </a>
 
-      <span className={`type-badge ${artifact.type}`}>
-        {artifact.type === "html" ? "CANVAS HTML" : "MARKDOWN"}
-        {(artifact.current_version || 1) > 1 ? ` · v${artifact.current_version}` : ""}
-      </span>
-
-      <div className="artifact-preview">
-        {artifact.type === "html" ? (
-          <iframe sandbox="allow-scripts" srcDoc={artifact.content} title={artifact.title} />
-        ) : (
-          <div className="md-preview">{artifact.snippet || artifact.content}</div>
-        )}
+      <div className={`artifact-stage ${artifact.type}`}>
+        <div className="artifact-preview-frame">
+          {artifact.type === "html" ? (
+            <iframe sandbox="allow-scripts" srcDoc={artifact.content} title={artifact.title} />
+          ) : (
+            <div className="md-preview">{artifact.snippet || artifact.content}</div>
+          )}
+        </div>
       </div>
 
-      <div className="artifact-overlay">
+      <div className="artifact-footer">
         <div style={{ minWidth: 0 }}>
           <div className="artifact-title">{artifact.title}</div>
           <div className="artifact-sub">
-            {new Date(artifact.updated_at).toLocaleDateString("pt-BR")}
+            {dateLabel}
+            {(artifact.current_version || 1) > 1 ? ` · v${artifact.current_version}` : ""}
           </div>
         </div>
+        <span className="artifact-type-icon" title={artifact.type === "html" ? "Canvas HTML" : "Markdown (.md)"}>
+          {artifact.type === "html" ? <Globe size={15} /> : <FileText size={15} />}
+        </span>
       </div>
     </div>
   );
