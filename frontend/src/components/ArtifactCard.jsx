@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Download, FileText, Globe } from "lucide-react";
+import { DownloadSimple, FileText, Globe, X } from "@phosphor-icons/react";
 import { api } from "../api";
 
 export default function ArtifactCard({
@@ -61,7 +61,7 @@ export default function ArtifactCard({
           onDelete(artifact.id);
         }}
       >
-        ×
+        <X size={13} weight="bold" />
       </button>
 
       <a
@@ -70,7 +70,7 @@ export default function ArtifactCard({
         title="Baixar arquivo"
         onClick={(e) => e.stopPropagation()}
       >
-        <Download size={13} />
+        <DownloadSimple size={14} weight="regular" />
       </a>
 
       <div className={`artifact-stage ${artifact.type}`}>
@@ -91,8 +91,15 @@ export default function ArtifactCard({
             {(artifact.current_version || 1) > 1 ? ` · v${artifact.current_version}` : ""}
           </div>
         </div>
-        <span className="artifact-type-icon" title={artifact.type === "html" ? "Canvas HTML" : "Markdown (.md)"}>
-          {artifact.type === "html" ? <Globe size={15} /> : <FileText size={15} />}
+        <span
+          className={`artifact-type-icon ${artifact.type}`}
+          title={artifact.type === "html" ? "Canvas HTML" : "Markdown (.md)"}
+        >
+          {artifact.type === "html" ? (
+            <Globe size={16} weight="duotone" />
+          ) : (
+            <FileText size={16} weight="duotone" />
+          )}
         </span>
       </div>
     </div>

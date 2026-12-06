@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { FileText, FolderPlus, Globe, Search, Upload } from "lucide-react";
+import { FileText, FolderPlus, Globe, MagnifyingGlass, UploadSimple } from "@phosphor-icons/react";
 import { api } from "./api";
 import Sidebar from "./components/Sidebar";
 import FolderCard from "./components/FolderCard";
@@ -299,7 +299,7 @@ export default function App() {
       <main className="main">
         <header className="topbar">
           <div className="search-box">
-            <Search size={16} color="#5F6368" />
+            <MagnifyingGlass size={16} color="#6B7280" weight="regular" />
             <input
               type="text"
               placeholder="Pesquisar artefatos, pastas ou arquivos .md..."
@@ -309,7 +309,7 @@ export default function App() {
           </div>
 
           <button className="icon-btn" onClick={() => fileInputRef.current?.click()}>
-            <Upload size={15} />
+            <UploadSimple size={15} weight="regular" />
             Importar .html / .md
           </button>
           <input
@@ -359,6 +359,8 @@ export default function App() {
             }
           }}
         >
+          <h1 className="page-title">{activeProject ? activeProject.name : "Artefatos"}</h1>
+
           <div className="filter-pills-wrap">
             {[
               ["all", "Todos"],
@@ -387,8 +389,8 @@ export default function App() {
                     setNewModalOpen(true);
                   }}
                 >
-                  <div className="create-tile-box tile-blue">
-                    <FileText size={26} />
+                  <div className="create-tile-box tile-emerald">
+                    <FileText size={28} weight="duotone" />
                   </div>
                   <span className="create-tile-name">Documento (.md)</span>
                 </button>
@@ -400,8 +402,8 @@ export default function App() {
                     setNewModalOpen(true);
                   }}
                 >
-                  <div className="create-tile-box tile-peach">
-                    <Globe size={26} />
+                  <div className="create-tile-box tile-orange">
+                    <Globe size={28} weight="duotone" />
                   </div>
                   <span className="create-tile-name">Canvas HTML</span>
                 </button>
@@ -413,15 +415,15 @@ export default function App() {
                     setNewModalOpen(true);
                   }}
                 >
-                  <div className="create-tile-box tile-violet">
-                    <FolderPlus size={26} />
+                  <div className="create-tile-box tile-slate">
+                    <FolderPlus size={28} weight="duotone" />
                   </div>
                   <span className="create-tile-name">Nova Pasta</span>
                 </button>
 
                 <button className="create-tile" onClick={() => fileInputRef.current?.click()}>
-                  <div className="create-tile-box tile-mint">
-                    <Upload size={26} />
+                  <div className="create-tile-box tile-amber">
+                    <UploadSimple size={28} weight="duotone" />
                   </div>
                   <span className="create-tile-name">Importar Arquivo</span>
                 </button>

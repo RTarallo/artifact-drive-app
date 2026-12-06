@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Copy, Download, Edit3, RotateCcw, Save, Share2 } from "lucide-react";
+import { ArrowCounterClockwise, Copy, DownloadSimple, FloppyDisk, PencilSimple, ShareNetwork } from "@phosphor-icons/react";
 import { api } from "../api";
 
 function escapeHtml(str) {
@@ -113,13 +113,12 @@ export default function ViewerModal({
             </h3>
 
             <button
-              className="viewer-select"
+              className="id-chip"
               onClick={() => copyText(artifact.id, `ID copiado: ${artifact.id}`)}
               title="Clique para copiar o ID"
-              style={{ cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 5, fontFamily: "monospace" }}
             >
-              <Copy size={11} />
-              ID: {artifact.id}
+              <Copy size={12} weight="regular" />
+              {artifact.id}
             </button>
 
             <select
@@ -157,7 +156,7 @@ export default function ViewerModal({
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             {viewingOldVersion ? (
               <button className="btn-primary" disabled={saving} onClick={handleRestore} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <RotateCcw size={14} />
+                <ArrowCounterClockwise size={14} weight="bold" />
                 Restaurar v{viewingOldVersion.version_number}
               </button>
             ) : (
@@ -166,7 +165,7 @@ export default function ViewerModal({
                   <>
                     <button className="btn-ghost" onClick={() => setIsEditing(false)}>Cancelar</button>
                     <button className="btn-primary" disabled={saving} onClick={handleSaveEdit} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                      <Save size={14} />
+                      <FloppyDisk size={14} weight="regular" />
                       {saving ? "Salvando..." : `Salvar v${currentVersionNum + 1}`}
                     </button>
                   </>
@@ -179,7 +178,7 @@ export default function ViewerModal({
                     }}
                     style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
                   >
-                    <Edit3 size={14} />
+                    <PencilSimple size={14} weight="regular" />
                     Editar
                   </button>
                 )}
@@ -201,7 +200,7 @@ export default function ViewerModal({
               style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
               title={shareUrl}
             >
-              <Share2 size={14} />
+              <ShareNetwork size={14} weight="regular" />
               Compartilhar
             </button>
 
@@ -210,7 +209,7 @@ export default function ViewerModal({
               className="btn-ghost"
               style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}
             >
-              <Download size={14} />
+              <DownloadSimple size={14} weight="regular" />
               Baixar
             </a>
 

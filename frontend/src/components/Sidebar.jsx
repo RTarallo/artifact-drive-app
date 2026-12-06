@@ -1,5 +1,5 @@
 import React from "react";
-import { Layers, Plus, LayoutGrid } from "lucide-react";
+import { Plus, SquaresFour, Stack } from "@phosphor-icons/react";
 
 export default function Sidebar({
   projects,
@@ -16,13 +16,13 @@ export default function Sidebar({
     <aside className="sidebar">
       <div className="brand">
         <span className="brand-icon">
-          <Layers size={16} />
+          <Stack size={17} weight="duotone" />
         </span>
         Artifact Drive
       </div>
 
       <button className="new-btn" onClick={onOpenNew}>
-        <Plus size={18} />
+        <Plus size={16} weight="bold" />
         Novo
       </button>
 
@@ -38,7 +38,7 @@ export default function Sidebar({
         onClick={() => onSelectProject("all")}
       >
         <span className="sidebar-item-left">
-          <LayoutGrid size={16} />
+          <SquaresFour size={16} weight={currentProjectId === "all" ? "fill" : "regular"} />
           <span>Todos os Projetos</span>
         </span>
         <span className="count-badge">{totalCount}</span>
@@ -62,8 +62,8 @@ export default function Sidebar({
               <span className="sidebar-item-left">
                 <span
                   style={{
-                    width: 9,
-                    height: 9,
+                    width: 8,
+                    height: 8,
                     borderRadius: "50%",
                     background: p.color,
                     flexShrink: 0

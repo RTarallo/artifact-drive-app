@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Folder, Trash2 } from "lucide-react";
+import { Folder, Trash } from "@phosphor-icons/react";
 
 export default function FolderCard({
   folder,
@@ -31,7 +31,7 @@ export default function FolderCard({
       }}
     >
       <div className="folder-left">
-        <Folder size={22} fill={folder.color || "#5F6368"} color={folder.color || "#5F6368"} />
+        <Folder size={22} weight="duotone" color={folder.color || "#059669"} />
         <div style={{ minWidth: 0 }}>
           <div className="folder-name">{folder.name}</div>
           <div className="folder-count">{itemCount} itens</div>
@@ -49,7 +49,7 @@ export default function FolderCard({
             onDelete(folder.id);
           }}
         >
-          <Trash2 size={14} />
+          <Trash size={14} weight="regular" />
         </button>
       )}
     </div>
