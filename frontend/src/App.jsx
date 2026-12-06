@@ -594,31 +594,35 @@ export default function App() {
           ) : (
             <>
               {visibleFolders.length > 0 && (
-            <>
-              <div className="section-label">Pastas</div>
-              <div className="folders-grid">
-                {visibleFolders.map((f) => (
-                  <FolderCard
-                    key={f.id}
-                    folder={f}
-                    draggedId={draggedId}
-                    itemCount={
-                      artifacts.filter((a) => a.folder_id === f.id).length +
-                      folders.filter((sub) => sub.parent_id === f.id).length
-                    }
-                    onOpen={setCurrentFolderId}
-                    onDropArtifact={handleMoveToFolder}
-                    onDelete={() => setDeleteFolderTarget(f)}
-                  />
-                ))}
-              </div>
-            </>
-          )}
+                <>
+                  {!currentFolderId && !query && <hr className="section-divider" />}
+                  <div className="section-label">Pastas</div>
+                  <div className="folders-grid">
+                    {visibleFolders.map((f) => (
+                      <FolderCard
+                        key={f.id}
+                        folder={f}
+                        draggedId={draggedId}
+                        itemCount={
+                          artifacts.filter((a) => a.folder_id === f.id).length +
+                          folders.filter((sub) => sub.parent_id === f.id).length
+                        }
+                        onOpen={setCurrentFolderId}
+                        onDropArtifact={handleMoveToFolder}
+                        onDelete={() => setDeleteFolderTarget(f)}
+                      />
+                    ))}
+                  </div>
+                </>
+              )}
 
-          {visibleArtifacts.length > 0 && (
-            <>
-              <div className="section-label">Artefatos</div>
-              <div className="artifacts-grid">
+              {visibleArtifacts.length > 0 && (
+                <>
+                  {(visibleFolders.length > 0 || (!currentFolderId && !query)) && (
+                    <hr className="section-divider" />
+                  )}
+                  <div className="section-label">{currentFolderId ? "Artefatos na pasta" : "Artefatos soltos"}</div>
+                  <div className="artifacts-grid">
                 {visibleArtifacts.map((a) => (
                   <ArtifactCard
                     key={a.id}
@@ -643,13 +647,16 @@ export default function App() {
             </>
           )}
 
-          <div className={`drop-hint ${fileDragOver || outsideDragOver ? "dragover" : ""}`}>
-            {draggedId && currentFolderId ? (
-              <>Solte aqui na área vazia para <strong>tirar da pasta</strong></>
-            ) : (
-              <>Arraste arquivos <strong>.html</strong> ou <strong>.md</strong> aqui para salvar no banco, ou arraste um card sobre outro para criar uma pasta.</>
-            )}
-          </div>
+          {(fileDragOver || (draggedId && currentFolderId)) && (
+            <div className="floating-drop-pill">
+              <UploadSimple size={15} weight="bold" />
+              {fileDragOver
+                ? "Solte os arquivos (.html ou .md) para importar"
+                : outsideDragOver
+                  ? "Solte agora para tirar da pasta"
+                  : "Solte fora dos cards para tirar da pasta"}
+            </div>
+          )}
         </div>
       </main>
 

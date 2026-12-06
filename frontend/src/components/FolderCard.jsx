@@ -30,17 +30,9 @@ export default function FolderCard({
         if (id) onDropArtifact(id, folder.id);
       }}
     >
-      <div className="folder-left">
-        <Folder size={22} weight="duotone" color={folder.color || "#059669"} />
-        <div style={{ minWidth: 0 }}>
-          <div className="folder-name">{folder.name}</div>
-          <div className="folder-count">{itemCount} itens</div>
-        </div>
-      </div>
-
-      {isOver ? (
-        <span className="folder-drop-pill">Soltar aqui</span>
-      ) : (
+      <div className="folder-stage">
+        <Folder size={42} weight="duotone" color={folder.color || "#059669"} />
+        {isOver && <span className="folder-drop-pill">Soltar aqui</span>}
         <button
           className="folder-del"
           title="Excluir pasta"
@@ -51,7 +43,12 @@ export default function FolderCard({
         >
           <Trash size={14} weight="regular" />
         </button>
-      )}
+      </div>
+
+      <div className="folder-footer">
+        <div className="folder-name">{folder.name}</div>
+        <div className="folder-count">{itemCount} itens</div>
+      </div>
     </div>
   );
 }
