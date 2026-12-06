@@ -10,6 +10,8 @@ export default function App() {
   const [projects, setProjects] = useState([]);
   const [folders, setFolders] = useState([]);
   const [artifacts, setArtifacts] = useState([]);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [isSyncing, setIsSyncing] = useState(false);
   const [currentProjectId, setCurrentProjectId] = useState("all");
   const [currentFolderId, setCurrentFolderId] = useState(null);
   const [filter, setFilter] = useState("all");
@@ -36,14 +38,20 @@ export default function App() {
   const toastTimerRef = useRef(null);
 
   async function refresh() {
-    const data = await api.getWorkspace();
-    setProjects(data.projects);
-    setFolders(data.folders);
-    setArtifacts(data.artifacts);
-    setViewingArtifact((curr) =>
-      curr ? data.artifacts.find((a) => a.id === curr.id) || curr : null
-    );
-    return data;
+    setIsSyncing(true);
+    try {
+      const data = await api.getWorkspace();
+      setProjects(data.projects);
+      setFolders(data.folders);
+      setArtifacts(data.artifacts);
+      setViewingArtifact((curr) =>
+        curr ? data.artifacts.find((a) => a.id === curr.id) || curr : null
+      );
+      return data;
+    } finally {
+      setInitialLoading(false);
+      setIsSyncing(false);
+    }
   }
 
   useEffect(() => {
@@ -142,37 +150,92 @@ export default function App() {
     await refresh();
   }
 
-  async function handleMoveToFolder(artifactId, folderId) {
-    const folder = folders.find((f) => f.id === folderId);
-    await api.updateArtifact(artifactId, {
-      folder_id: folderId,
-      ...(folder ? { project_id: folder.project_id } : {})
-    });
-    await refresh();
-    showToast(folder ? `Movido para "${folder.name}"` : "Movido para a raiz");
+  function suggestFolderNameLocal(nameA, nameB) {
+    const stop = new Set(["de", "da", "do", "das", "dos", "e", "em", "para", "com", "um", "uma", "html", "md", "markdown", "prd", "fluxo", "mapa", "guia", "ia"]);
+    const tok = (s) =>
+      String(s || "")
+        .toLowerCase()
+        .replace(/\.(html|htm|md|markdown)$/i, "")
+        .replace(/[^a-zà-ú0-9\s]/gi, " ")
+        .split(/\s+/)
+        .filter((w) => w.length > 2 && !stop.has(w));
+    const wa = tok(nameA);
+    const wb = tok(nameB);
+    const pick = wa.find((w) => wb.includes(w)) || wb[0] || wa[0] || "Nova Pasta";
+    return pick.charAt(0).toUpperCase() + pick.slice(1);
   }
 
-  async function handleStackDrop(sourceId, targetId) {
+  async function handleMoveToFolder(artifactId, folderId) {
+    const folder = folders.find((f) => f.id === folderId);
+    const prevArtifacts = artifacts;
+    setArtifacts((list) =>
+      list.map((a) =>
+        a.id === artifactId
+          ? { ...a, folder_id: folderId, ...(folder ? { project_id: folder.project_id } : {}) }
+          : a
+      )
+    );
+    showToast(folder ? `Movido para "${folder.name}"` : "Movido para a raiz");
+    setIsSyncing(true);
+    try {
+      await api.updateArtifact(artifactId, {
+        folder_id: folderId,
+        ...(folder ? { project_id: folder.project_id } : {})
+      });
+    } catch (e) {
+      setArtifacts(prevArtifacts);
+      showToast(`Erro ao mover: ${e.message}`);
+    } finally {
+      setIsSyncing(false);
+    }
+  }
+
+  function handleStackDrop(sourceId, targetId) {
     const a = artifacts.find((x) => x.id === sourceId);
     const b = artifacts.find((x) => x.id === targetId);
     if (!a || !b) return;
-    const { suggestedName } = await api.suggestFolderName([a.title, b.title]);
-    setGroupName(suggestedName);
+    setGroupName(suggestFolderNameLocal(a.title, b.title));
     setGroupModal({ source: a, target: b });
   }
 
   async function confirmGroup() {
     if (!groupModal || !groupName.trim()) return;
     const { source, target } = groupModal;
-    await api.groupIntoFolder({
-      artifactIds: [source.id, target.id],
-      name: groupName.trim(),
-      project_id: target.project_id || getActiveProjectId(),
-      parent_id: target.folder_id ?? null
-    });
+    const name = groupName.trim();
+    const project_id = target.project_id || getActiveProjectId();
+    const parent_id = target.folder_id ?? null;
+    const tempFolderId = `temp-f-${Date.now()}`;
+
+    const prevFolders = folders;
+    const prevArtifacts = artifacts;
+
     setGroupModal(null);
-    await refresh();
-    showToast(`Pasta "${groupName.trim()}" criada com 2 artefatos`);
+    setFolders((list) => [{ id: tempFolderId, project_id, parent_id, name, color: "#1A73E8" }, ...list]);
+    setArtifacts((list) =>
+      list.map((a) =>
+        a.id === source.id || a.id === target.id
+          ? { ...a, folder_id: tempFolderId, project_id }
+          : a
+      )
+    );
+    showToast(`Pasta "${name}" criada com 2 artefatos`);
+
+    setIsSyncing(true);
+    try {
+      await api.groupIntoFolder({
+        artifactIds: [source.id, target.id],
+        name,
+        project_id,
+        parent_id
+      });
+      await refresh();
+    } catch (e) {
+      setFolders(prevFolders);
+      setArtifacts(prevArtifacts);
+      showToast(`Erro ao criar pasta: ${e.message}`);
+    } finally {
+      setIsSyncing(false);
+    }
   }
 
   async function handleCreateItem() {
@@ -217,10 +280,12 @@ export default function App() {
 
   return (
     <>
+      {isSyncing && !initialLoading && <div className="sync-bar" />}
       <Sidebar
         projects={projects}
         artifacts={artifacts}
         currentProjectId={currentProjectId}
+        loading={initialLoading}
         onSelectProject={(id) => {
           setCurrentProjectId(id);
           setCurrentFolderId(null);
@@ -317,7 +382,27 @@ export default function App() {
             ))}
           </div>
 
-          {visibleFolders.length > 0 && (
+          {initialLoading ? (
+            <>
+              <div className="section-label">Pastas</div>
+              <div className="folders-grid">
+                <div className="skeleton skeleton-folder" />
+                <div className="skeleton skeleton-folder" />
+                <div className="skeleton skeleton-folder" />
+              </div>
+              <div className="section-label">Artefatos</div>
+              <div className="artifacts-grid">
+                <div className="skeleton skeleton-card" />
+                <div className="skeleton skeleton-card" />
+                <div className="skeleton skeleton-card" />
+                <div className="skeleton skeleton-card" />
+                <div className="skeleton skeleton-card" />
+                <div className="skeleton skeleton-card" />
+              </div>
+            </>
+          ) : (
+            <>
+              {visibleFolders.length > 0 && (
             <>
               <div className="section-label">Pastas</div>
               <div className="folders-grid">
@@ -367,10 +452,12 @@ export default function App() {
             </>
           )}
 
-          {visibleFolders.length === 0 && visibleArtifacts.length === 0 && (
+          {!initialLoading && visibleFolders.length === 0 && visibleArtifacts.length === 0 && (
             <div className="empty-state">
               Nenhum item aqui. Clique em <strong>+ Novo</strong> ou arraste arquivos <code>.html</code> / <code>.md</code>.
             </div>
+          )}
+            </>
           )}
 
           <div className={`drop-hint ${fileDragOver ? "dragover" : ""}`}>

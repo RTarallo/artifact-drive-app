@@ -5,6 +5,7 @@ export default function Sidebar({
   projects,
   artifacts,
   currentProjectId,
+  loading,
   onSelectProject,
   onOpenNew,
   onOpenNewProject
@@ -43,30 +44,38 @@ export default function Sidebar({
         <span className="count-badge">{totalCount}</span>
       </button>
 
-      {projects.map((p) => {
-        const count = artifacts.filter((a) => a.project_id === p.id).length;
-        return (
-          <button
-            key={p.id}
-            className={`sidebar-item ${currentProjectId === p.id ? "active" : ""}`}
-            onClick={() => onSelectProject(p.id)}
-          >
-            <span className="sidebar-item-left">
-              <span
-                style={{
-                  width: 9,
-                  height: 9,
-                  borderRadius: "50%",
-                  background: p.color,
-                  flexShrink: 0
-                }}
-              />
-              <span>{p.name}</span>
-            </span>
-            <span className="count-badge">{count}</span>
-          </button>
-        );
-      })}
+      {loading ? (
+        <div style={{ padding: "4px 6px" }}>
+          <div className="skeleton skeleton-sidebar-item" />
+          <div className="skeleton skeleton-sidebar-item" />
+          <div className="skeleton skeleton-sidebar-item" />
+        </div>
+      ) : (
+        projects.map((p) => {
+          const count = artifacts.filter((a) => a.project_id === p.id).length;
+          return (
+            <button
+              key={p.id}
+              className={`sidebar-item ${currentProjectId === p.id ? "active" : ""}`}
+              onClick={() => onSelectProject(p.id)}
+            >
+              <span className="sidebar-item-left">
+                <span
+                  style={{
+                    width: 9,
+                    height: 9,
+                    borderRadius: "50%",
+                    background: p.color,
+                    flexShrink: 0
+                  }}
+                />
+                <span>{p.name}</span>
+              </span>
+              <span className="count-badge">{count}</span>
+            </button>
+          );
+        })
+      )}
     </aside>
   );
 }

@@ -38,6 +38,7 @@ export default function ViewerModal({
   const [isEditing, setIsEditing] = useState(false);
   const [draftContent, setDraftContent] = useState("");
   const [versions, setVersions] = useState([]);
+  const [loadingVersions, setLoadingVersions] = useState(false);
   const [selectedVersionId, setSelectedVersionId] = useState("current");
   const [saving, setSaving] = useState(false);
 
@@ -47,7 +48,12 @@ export default function ViewerModal({
     setShowRaw(false);
     setSelectedVersionId("current");
     setDraftContent(artifact.content || "");
-    api.getVersions(artifact.id).then((res) => setVersions(res.versions || [])).catch(() => setVersions([]));
+    setLoadingVersions(true);
+    api
+      .getVersions(artifact.id)
+      .then((res) => setVersions(res.versions || []))
+      .catch(() => setVersions([]))
+      .finally(() => setLoadingVersions(false));
   }, [artifact?.id, artifact?.current_version]);
 
   if (!artifact) return null;
@@ -126,22 +132,26 @@ export default function ViewerModal({
               ))}
             </select>
 
-            <select
-              value={selectedVersionId}
-              onChange={(e) => {
-                setIsEditing(false);
-                setSelectedVersionId(e.target.value);
-              }}
-              className="viewer-select"
-              title="Histórico de versões"
-            >
-              <option value="current">v{currentVersionNum} (atual)</option>
-              {versions.map((v) => (
-                <option key={v.id} value={v.id}>
-                  v{v.version_number} — {v.note || "Anterior"}
-                </option>
-              ))}
-            </select>
+            {loadingVersions ? (
+              <span className="skeleton skeleton-pill" title="Carregando versões..." />
+            ) : (
+              <select
+                value={selectedVersionId}
+                onChange={(e) => {
+                  setIsEditing(false);
+                  setSelectedVersionId(e.target.value);
+                }}
+                className="viewer-select"
+                title="Histórico de versões"
+              >
+                <option value="current">v{currentVersionNum} (atual)</option>
+                {versions.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    v{v.version_number} — {v.note || "Anterior"}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>

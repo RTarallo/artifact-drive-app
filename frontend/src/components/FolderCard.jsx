@@ -13,7 +13,7 @@ export default function FolderCard({
 
   return (
     <div
-      className={`folder-card ${isOver ? "drop-target" : ""}`}
+      className={`folder-card ${draggedId ? "drop-ready" : ""} ${isOver ? "drop-target" : ""}`}
       onClick={() => onOpen(folder.id)}
       onDragOver={(e) => {
         if (!draggedId) return;
@@ -36,16 +36,21 @@ export default function FolderCard({
           <div className="folder-count">{itemCount} itens</div>
         </div>
       </div>
-      <button
-        className="folder-del"
-        title="Excluir pasta"
-        onClick={(e) => {
-          e.stopPropagation();
-          onDelete(folder.id);
-        }}
-      >
-        <Trash2 size={14} />
-      </button>
+
+      {isOver ? (
+        <span className="folder-drop-pill">Soltar aqui</span>
+      ) : (
+        <button
+          className="folder-del"
+          title="Excluir pasta"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete(folder.id);
+          }}
+        >
+          <Trash2 size={14} />
+        </button>
+      )}
     </div>
   );
 }
