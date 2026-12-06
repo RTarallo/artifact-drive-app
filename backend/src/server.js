@@ -26,6 +26,49 @@ app.use(express.json({ limit: "10mb" }));
 
 await getDb();
 
+// Server-Sent Events (SSE) para notificar o frontend em tempo real
+const sseClients = new Set();
+
+function broadcastEvent(action, payload = {}) {
+  const msg = `event: workspace_updated\ndata: ${JSON.stringify({ action, ...payload, ts: Date.now() })}\n\n`;
+  for (const res of sseClients) {
+    res.write(msg);
+  }
+}
+
+app.get("/api/events", (req, res) => {
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+  res.flushHeaders?.();
+  res.write(`event: connected\ndata: ${JSON.stringify({ ok: true })}\n\n`);
+
+  sseClients.add(res);
+  const heartbeat = setInterval(() => res.write(": ping\n\n"), 25000);
+
+  req.on("close", () => {
+    clearInterval(heartbeat);
+    sseClients.delete(res);
+  });
+});
+
+// Link compartilhável público (HTML direto ou Markdown formatado)
+app.get("/view/:id", async (req, res) => {
+  const existing = (await queryAll("SELECT * FROM artifacts WHERE id = ?", [req.params.id]))[0];
+  if (!existing) return res.status(404).send("<h1>Artefato não encontrado</h1>");
+  const content = await readStorageFile(existing.storage_key);
+
+  if (existing.type === "html") {
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    return res.send(content);
+  }
+
+  const esc = (s) =>
+    String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.send(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>${esc(existing.title)}</title><style>body{font-family:system-ui,-apple-system,sans-serif;max-width:780px;margin:40px auto;padding:0 24px 60px;line-height:1.7;color:#1e293b;background:#f8fafc}article{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:32px;white-space:pre-wrap}</style></head><body><article><h1>${esc(existing.title)}</h1><div>${esc(content)}</div></article></body></html>`);
+});
+
 // Workspace completo (projetos, pastas e artefatos com conteúdo)
 app.get("/api/workspace", async (req, res) => {
   const projects = await queryAll("SELECT * FROM projects ORDER BY created_at ASC");
@@ -48,6 +91,7 @@ app.post("/api/projects", async (req, res) => {
   const now = new Date().toISOString();
   await runSql("INSERT INTO projects (id, name, color, created_at) VALUES (?, ?, ?, ?)", [id, name.trim(), color, now]);
   persistDb();
+  broadcastEvent("project_created", { title: name.trim(), message: `Projeto "${name.trim()}" criado` });
   res.status(201).json({ id, name: name.trim(), color, created_at: now });
 });
 
@@ -62,6 +106,7 @@ app.post("/api/folders", async (req, res) => {
     [id, project_id, parent_id, name.trim(), color, now]
   );
   persistDb();
+  broadcastEvent("folder_created", { title: name.trim(), message: `Pasta "${name.trim()}" criada` });
   res.status(201).json({ id, project_id, parent_id, name: name.trim(), color, created_at: now });
 });
 
@@ -96,6 +141,7 @@ app.post("/api/folders/group", async (req, res) => {
   }
 
   persistDb();
+  broadcastEvent("folder_grouped", { title: name.trim(), message: `Pasta "${name.trim()}" criada` });
   res.status(201).json({ id: folderId, project_id, parent_id, name: name.trim(), color, created_at: now });
 });
 
@@ -193,6 +239,13 @@ app.post("/api/artifacts/batch", upload.array("files"), async (req, res) => {
   }
 
   persistDb();
+  if (created.length > 0) {
+    broadcastEvent("artifact_created", {
+      artifactId: created[0].id,
+      title: created[0].title,
+      message: created.length === 1 ? `"${created[0].title}" adicionado` : `${created.length} artefatos adicionados`
+    });
+  }
   res.status(201).json({ artifacts: created, conflicts });
 });
 
@@ -238,6 +291,12 @@ app.put("/api/artifacts/:id", async (req, res) => {
     return res.status(400).json({ error: "Campo content obrigatório" });
   }
   const updated = await archiveAndUpdateArtifact(existing, req.body.content, req.body.title, req.body.note || "Edição");
+  broadcastEvent("artifact_updated", {
+    artifactId: updated.id,
+    title: updated.title,
+    version: updated.current_version,
+    message: `"${updated.title}" atualizado para v${updated.current_version}`
+  });
   res.json(updated);
 });
 
@@ -252,6 +311,12 @@ app.post("/api/artifacts/:id/restore/:versionId", async (req, res) => {
 
   const oldContent = await readStorageFile(version.storage_key);
   const updated = await archiveAndUpdateArtifact(existing, oldContent, existing.title, `Restaurado da v${version.version_number}`);
+  broadcastEvent("artifact_restored", {
+    artifactId: updated.id,
+    title: updated.title,
+    version: updated.current_version,
+    message: `"${updated.title}" restaurado como v${updated.current_version}`
+  });
   res.json(updated);
 });
 
@@ -274,6 +339,7 @@ app.patch("/api/artifacts/:id", async (req, res) => {
     id
   ]);
   persistDb();
+  broadcastEvent("artifact_moved", { artifactId: id, title, message: `"${title}" atualizado` });
   res.json({ ...existing, folder_id, project_id, title, updated_at: now });
 });
 
@@ -284,6 +350,7 @@ app.delete("/api/artifacts/:id", async (req, res) => {
     await deleteStorageFile(existing.storage_key);
     await runSql("DELETE FROM artifacts WHERE id = ?", [req.params.id]);
     persistDb();
+    broadcastEvent("artifact_deleted", { artifactId: req.params.id, title: existing.title, message: `"${existing.title}" removido` });
   }
   res.json({ ok: true });
 });
@@ -296,6 +363,7 @@ app.delete("/api/folders/:id", async (req, res) => {
     await runSql("UPDATE folders SET parent_id = ? WHERE parent_id = ?", [folder.parent_id, folder.id]);
     await runSql("DELETE FROM folders WHERE id = ?", [folder.id]);
     persistDb();
+    broadcastEvent("folder_deleted", { title: folder.name, message: `Pasta "${folder.name}" removida` });
   }
   res.json({ ok: true });
 });

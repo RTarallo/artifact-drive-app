@@ -40,10 +40,34 @@ export default function App() {
     setProjects(data.projects);
     setFolders(data.folders);
     setArtifacts(data.artifacts);
+    setViewingArtifact((curr) =>
+      curr ? data.artifacts.find((a) => a.id === curr.id) || curr : null
+    );
+    return data;
   }
 
   useEffect(() => {
-    refresh().catch((e) => showToast(e.message));
+    refresh()
+      .then((data) => {
+        const targetId = new URLSearchParams(window.location.search).get("artifact");
+        if (targetId) {
+          const found = data.artifacts.find((a) => a.id === targetId);
+          if (found) setViewingArtifact(found);
+        }
+      })
+      .catch((e) => showToast(e.message));
+
+    const events = new EventSource("/api/events");
+    events.addEventListener("workspace_updated", (ev) => {
+      try {
+        const payload = JSON.parse(ev.data);
+        refresh();
+        if (payload.message) showToast(`Sincronizado: ${payload.message}`);
+      } catch (_) {
+        refresh();
+      }
+    });
+    return () => events.close();
   }, []);
 
   function showToast(msg) {
@@ -360,6 +384,7 @@ export default function App() {
         projects={projects}
         onClose={() => setViewingArtifact(null)}
         onChangeProject={handleChangeProject}
+        onToast={showToast}
         onSaved={async (updated, msg) => {
           await refresh();
           setViewingArtifact(updated);

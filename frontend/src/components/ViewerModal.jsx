@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Download, Edit3, RotateCcw, Save } from "lucide-react";
+import { Copy, Download, Edit3, ExternalLink, RotateCcw, Save, Share2 } from "lucide-react";
 import { api } from "../api";
 
 function escapeHtml(str) {
@@ -31,7 +31,8 @@ export default function ViewerModal({
   projects,
   onClose,
   onChangeProject,
-  onSaved
+  onSaved,
+  onToast
 }) {
   const [showRaw, setShowRaw] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -89,6 +90,13 @@ export default function ViewerModal({
     }
   }
 
+  const shareUrl = `${window.location.origin}/view/${artifact.id}`;
+
+  function copyText(text, msg) {
+    navigator.clipboard?.writeText(text);
+    onToast?.(msg);
+  }
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="viewer-modal" onClick={(e) => e.stopPropagation()}>
@@ -97,6 +105,16 @@ export default function ViewerModal({
             <h3 style={{ margin: 0, fontSize: 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
               {artifact.title}
             </h3>
+
+            <button
+              className="viewer-select"
+              onClick={() => copyText(artifact.id, `ID copiado: ${artifact.id}`)}
+              title="Clique para copiar o ID"
+              style={{ cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 5, fontFamily: "monospace" }}
+            >
+              <Copy size={11} />
+              ID: {artifact.id}
+            </button>
 
             <select
               value={artifact.project_id}
@@ -163,6 +181,27 @@ export default function ViewerModal({
                 {showRaw ? "Formatado" : "Bruto"}
               </button>
             )}
+
+            <button
+              className="btn-ghost"
+              onClick={() => copyText(shareUrl, "Link compartilhável copiado!")}
+              style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+              title={shareUrl}
+            >
+              <Share2 size={14} />
+              Compartilhar
+            </button>
+
+            <a
+              href={shareUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="btn-ghost"
+              style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 5 }}
+              title="Abrir página compartilhável"
+            >
+              <ExternalLink size={14} />
+            </a>
 
             <a
               href={api.getDownloadUrl(artifact.id)}

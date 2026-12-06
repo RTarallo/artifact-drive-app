@@ -422,7 +422,7 @@
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Endpoints</div>
-          <div class="kpi-value">14 Rotas REST</div>
+          <div class="kpi-value">16 Rotas + SSE</div>
         </div>
       </div>
     </section>
@@ -598,6 +598,16 @@
               <span class="method m-post">POST</span>
               <span class="ep-path">/api/artifacts/:id/restore/:versionId</span>
               <span class="ep-desc">Restaura versão anterior preservando o estado atual no histórico.</span>
+            </div>
+            <div class="ep-row">
+              <span class="method m-get">GET</span>
+              <span class="ep-path">/api/events</span>
+              <span class="ep-desc">Stream SSE em tempo real (<code>workspace_updated</code>) para atualizar o front sem F5.</span>
+            </div>
+            <div class="ep-row">
+              <span class="method m-get">GET</span>
+              <span class="ep-path">/view/:id</span>
+              <span class="ep-desc">Link público compartilhável renderizando o HTML ou Markdown em tela cheia.</span>
             </div>
             <div class="ep-row">
               <span class="method m-patch">PATCH</span>
