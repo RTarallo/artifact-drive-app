@@ -1,6 +1,7 @@
 -- Execute no SQL Editor do Supabase (opcional: o backend também cria se não existir)
 CREATE TABLE IF NOT EXISTS projects (
   id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL DEFAULT 'bafe108d-c8b1-44ef-8b85-da45aad1aaee',
   name TEXT NOT NULL,
   color TEXT NOT NULL DEFAULT '#E63888',
   created_at TEXT NOT NULL
@@ -8,6 +9,7 @@ CREATE TABLE IF NOT EXISTS projects (
 
 CREATE TABLE IF NOT EXISTS folders (
   id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL DEFAULT 'bafe108d-c8b1-44ef-8b85-da45aad1aaee',
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   parent_id TEXT,
   name TEXT NOT NULL,
@@ -17,6 +19,7 @@ CREATE TABLE IF NOT EXISTS folders (
 
 CREATE TABLE IF NOT EXISTS artifacts (
   id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL DEFAULT 'bafe108d-c8b1-44ef-8b85-da45aad1aaee',
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   folder_id TEXT,
   type TEXT NOT NULL CHECK(type IN ('html', 'md')),

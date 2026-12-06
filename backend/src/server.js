@@ -6,6 +6,8 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import {
+  DEFAULT_OWNER_ID,
+  ensureUserStarterProject,
   getDb,
   persistDb,
   queryAll,
@@ -100,29 +102,35 @@ app.use("/api", async (req, res, next) => {
 
 await getDb();
 
-// Server-Sent Events (SSE) para notificar o frontend em tempo real
+function getOwnerId(req) {
+  return req.user?.id || req.get("x-owner-id") || DEFAULT_OWNER_ID;
+}
+
+// Server-Sent Events (SSE) para notificar o frontend em tempo real (por usuário)
 const sseClients = new Set();
 
-function broadcastEvent(action, payload = {}) {
+function broadcastEvent(ownerId, action, payload = {}) {
   const msg = `event: workspace_updated\ndata: ${JSON.stringify({ action, ...payload, ts: Date.now() })}\n\n`;
-  for (const res of sseClients) {
-    res.write(msg);
+  for (const client of sseClients) {
+    if (client.ownerId === ownerId) client.res.write(msg);
   }
 }
 
 app.get("/api/events", (req, res) => {
+  const ownerId = getOwnerId(req);
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
   res.flushHeaders?.();
   res.write(`event: connected\ndata: ${JSON.stringify({ ok: true })}\n\n`);
 
-  sseClients.add(res);
+  const client = { res, ownerId };
+  sseClients.add(client);
   const heartbeat = setInterval(() => res.write(": ping\n\n"), 25000);
 
   req.on("close", () => {
     clearInterval(heartbeat);
-    sseClients.delete(res);
+    sseClients.delete(client);
   });
 });
 
@@ -143,11 +151,13 @@ app.get("/view/:id", async (req, res) => {
   res.send(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>${esc(existing.title)}</title><style>body{font-family:system-ui,-apple-system,sans-serif;max-width:780px;margin:40px auto;padding:0 24px 60px;line-height:1.7;color:#1e293b;background:#f8fafc}article{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:32px;white-space:pre-wrap}</style></head><body><article><h1>${esc(existing.title)}</h1><div>${esc(content)}</div></article></body></html>`);
 });
 
-// Workspace completo (projetos, pastas e artefatos com conteúdo)
+// Workspace completo do usuário (projetos, pastas e artefatos com conteúdo)
 app.get("/api/workspace", async (req, res) => {
-  const projects = await queryAll("SELECT * FROM projects ORDER BY created_at ASC");
-  const folders = await queryAll("SELECT * FROM folders ORDER BY created_at DESC");
-  const rawArtifacts = await queryAll("SELECT * FROM artifacts ORDER BY updated_at DESC");
+  const ownerId = getOwnerId(req);
+  await ensureUserStarterProject(ownerId);
+  const projects = await queryAll("SELECT * FROM projects WHERE owner_id = ? ORDER BY created_at ASC", [ownerId]);
+  const folders = await queryAll("SELECT * FROM folders WHERE owner_id = ? ORDER BY created_at DESC", [ownerId]);
+  const rawArtifacts = await queryAll("SELECT * FROM artifacts WHERE owner_id = ? ORDER BY updated_at DESC", [ownerId]);
   const artifacts = await Promise.all(
     rawArtifacts.map(async (a) => ({
       ...a,
@@ -159,29 +169,31 @@ app.get("/api/workspace", async (req, res) => {
 
 // Criar projeto
 app.post("/api/projects", async (req, res) => {
+  const ownerId = getOwnerId(req);
   const { name, color = "#E63888" } = req.body;
   if (!name?.trim()) return res.status(400).json({ error: "Nome obrigatório" });
   const id = `proj-${Date.now()}`;
   const now = new Date().toISOString();
-  await runSql("INSERT INTO projects (id, name, color, created_at) VALUES (?, ?, ?, ?)", [id, name.trim(), color, now]);
+  await runSql("INSERT INTO projects (id, owner_id, name, color, created_at) VALUES (?, ?, ?, ?, ?)", [id, ownerId, name.trim(), color, now]);
   persistDb();
-  broadcastEvent("project_created", { title: name.trim(), message: `Projeto "${name.trim()}" criado` });
-  res.status(201).json({ id, name: name.trim(), color, created_at: now });
+  broadcastEvent(ownerId, "project_created", { title: name.trim(), message: `Projeto "${name.trim()}" criado` });
+  res.status(201).json({ id, owner_id: ownerId, name: name.trim(), color, created_at: now });
 });
 
 // Criar pasta
 app.post("/api/folders", async (req, res) => {
+  const ownerId = getOwnerId(req);
   const { project_id, parent_id = null, name, color = "#1A73E8" } = req.body;
   if (!name?.trim() || !project_id) return res.status(400).json({ error: "Dados inválidos" });
   const id = `f-${Date.now()}`;
   const now = new Date().toISOString();
   await runSql(
-    "INSERT INTO folders (id, project_id, parent_id, name, color, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-    [id, project_id, parent_id, name.trim(), color, now]
+    "INSERT INTO folders (id, owner_id, project_id, parent_id, name, color, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    [id, ownerId, project_id, parent_id, name.trim(), color, now]
   );
   persistDb();
-  broadcastEvent("folder_created", { title: name.trim(), message: `Pasta "${name.trim()}" criada` });
-  res.status(201).json({ id, project_id, parent_id, name: name.trim(), color, created_at: now });
+  broadcastEvent(ownerId, "folder_created", { title: name.trim(), message: `Pasta "${name.trim()}" criada` });
+  res.status(201).json({ id, owner_id: ownerId, project_id, parent_id, name: name.trim(), color, created_at: now });
 });
 
 // Sugerir nome de pasta a partir de 2+ artefatos
@@ -192,6 +204,7 @@ app.post("/api/folders/suggest", (req, res) => {
 
 // Agrupar artefatos em uma nova pasta (Juntar = Pasta)
 app.post("/api/folders/group", async (req, res) => {
+  const ownerId = getOwnerId(req);
   const { artifactIds = [], name, project_id, parent_id = null, color = "#1A73E8" } = req.body;
   if (!Array.isArray(artifactIds) || artifactIds.length < 2 || !name?.trim()) {
     return res.status(400).json({ error: "Informe ao menos 2 artefatos e o nome da pasta" });
@@ -201,22 +214,23 @@ app.post("/api/folders/group", async (req, res) => {
   const now = new Date().toISOString();
 
   await runSql(
-    "INSERT INTO folders (id, project_id, parent_id, name, color, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-    [folderId, project_id, parent_id, name.trim(), color, now]
+    "INSERT INTO folders (id, owner_id, project_id, parent_id, name, color, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    [folderId, ownerId, project_id, parent_id, name.trim(), color, now]
   );
 
   for (const id of artifactIds) {
-    await runSql("UPDATE artifacts SET folder_id = ?, project_id = ?, updated_at = ? WHERE id = ?", [
+    await runSql("UPDATE artifacts SET folder_id = ?, project_id = ?, updated_at = ? WHERE id = ? AND owner_id = ?", [
       folderId,
       project_id,
       now,
-      id
+      id,
+      ownerId
     ]);
   }
 
   persistDb();
-  broadcastEvent("folder_grouped", { title: name.trim(), message: `Pasta "${name.trim()}" criada` });
-  res.status(201).json({ id: folderId, project_id, parent_id, name: name.trim(), color, created_at: now });
+  broadcastEvent(ownerId, "folder_grouped", { title: name.trim(), message: `Pasta "${name.trim()}" criada` });
+  res.status(201).json({ id: folderId, owner_id: ownerId, project_id, parent_id, name: name.trim(), color, created_at: now });
 });
 
 async function archiveAndUpdateArtifact(existing, newContent, newTitle, note = "Edição") {
@@ -255,7 +269,13 @@ async function archiveAndUpdateArtifact(existing, newContent, newTitle, note = "
 
 // Upload em lote (multipart/form-data) ou criação via JSON (com detecção de conflito)
 app.post("/api/artifacts/batch", upload.array("files"), async (req, res) => {
-  const projectId = req.body.project_id || "proj-1";
+  const ownerId = getOwnerId(req);
+  await ensureUserStarterProject(ownerId);
+  let projectId = req.body.project_id;
+  if (!projectId) {
+    const firstProj = (await queryAll("SELECT id FROM projects WHERE owner_id = ? ORDER BY created_at ASC LIMIT 1", [ownerId]))[0];
+    projectId = firstProj?.id;
+  }
   const folderId = req.body.folder_id && req.body.folder_id !== "null" ? req.body.folder_id : null;
   const checkConflicts = req.body.conflictMode === "check";
   const now = new Date().toISOString();
@@ -264,7 +284,7 @@ app.post("/api/artifacts/batch", upload.array("files"), async (req, res) => {
 
   if (req.files && req.files.length > 0) {
     const projectArtifacts = checkConflicts
-      ? await queryAll("SELECT * FROM artifacts WHERE project_id = ?", [projectId])
+      ? await queryAll("SELECT * FROM artifacts WHERE project_id = ? AND owner_id = ?", [projectId, ownerId])
       : [];
 
     for (const file of req.files) {
@@ -293,10 +313,10 @@ app.post("/api/artifacts/batch", upload.array("files"), async (req, res) => {
 
       await saveStorageFile(key, content);
       await runSql(
-        "INSERT INTO artifacts (id, project_id, folder_id, type, title, storage_key, snippet, current_version, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)",
-        [id, projectId, folderId, type, title, key, snippet, now]
+        "INSERT INTO artifacts (id, owner_id, project_id, folder_id, type, title, storage_key, snippet, current_version, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)",
+        [id, ownerId, projectId, folderId, type, title, key, snippet, now]
       );
-      created.push({ id, project_id: projectId, folder_id: folderId, type, title, storage_key: key, snippet, current_version: 1, updated_at: now, content });
+      created.push({ id, owner_id: ownerId, project_id: projectId, folder_id: folderId, type, title, storage_key: key, snippet, current_version: 1, updated_at: now, content });
     }
   } else if (req.body.title) {
     const type = req.body.type === "md" ? "md" : "html";
@@ -306,15 +326,15 @@ app.post("/api/artifacts/batch", upload.array("files"), async (req, res) => {
     const snippet = extractSnippet(type, content);
     await saveStorageFile(key, content);
     await runSql(
-      "INSERT INTO artifacts (id, project_id, folder_id, type, title, storage_key, snippet, current_version, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)",
-      [id, projectId, folderId, type, req.body.title.trim(), key, snippet, now]
+      "INSERT INTO artifacts (id, owner_id, project_id, folder_id, type, title, storage_key, snippet, current_version, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)",
+      [id, ownerId, projectId, folderId, type, req.body.title.trim(), key, snippet, now]
     );
-    created.push({ id, project_id: projectId, folder_id: folderId, type, title: req.body.title.trim(), storage_key: key, snippet, current_version: 1, updated_at: now, content });
+    created.push({ id, owner_id: ownerId, project_id: projectId, folder_id: folderId, type, title: req.body.title.trim(), storage_key: key, snippet, current_version: 1, updated_at: now, content });
   }
 
   persistDb();
   if (created.length > 0) {
-    broadcastEvent("artifact_created", {
+    broadcastEvent(ownerId, "artifact_created", {
       artifactId: created[0].id,
       title: created[0].title,
       message: created.length === 1 ? `"${created[0].title}" adicionado` : `${created.length} artefatos adicionados`
@@ -325,14 +345,16 @@ app.post("/api/artifacts/batch", upload.array("files"), async (req, res) => {
 
 // Ler artefato individual
 app.get("/api/artifacts/:id", async (req, res) => {
-  const existing = (await queryAll("SELECT * FROM artifacts WHERE id = ?", [req.params.id]))[0];
+  const ownerId = getOwnerId(req);
+  const existing = (await queryAll("SELECT * FROM artifacts WHERE id = ? AND owner_id = ?", [req.params.id, ownerId]))[0];
   if (!existing) return res.status(404).json({ error: "Artefato não encontrado" });
   res.json({ ...existing, content: await readStorageFile(existing.storage_key) });
 });
 
 // Download do arquivo original (.html / .md)
 app.get("/api/artifacts/:id/download", async (req, res) => {
-  const existing = (await queryAll("SELECT * FROM artifacts WHERE id = ?", [req.params.id]))[0];
+  const ownerId = getOwnerId(req);
+  const existing = (await queryAll("SELECT * FROM artifacts WHERE id = ? AND owner_id = ?", [req.params.id, ownerId]))[0];
   if (!existing) return res.status(404).json({ error: "Artefato não encontrado" });
   const content = await readStorageFile(existing.storage_key);
   const ext = `.${existing.type}`;
@@ -344,6 +366,9 @@ app.get("/api/artifacts/:id/download", async (req, res) => {
 
 // Listar histórico de versões
 app.get("/api/artifacts/:id/versions", async (req, res) => {
+  const ownerId = getOwnerId(req);
+  const existing = (await queryAll("SELECT id FROM artifacts WHERE id = ? AND owner_id = ?", [req.params.id, ownerId]))[0];
+  if (!existing) return res.status(404).json({ error: "Artefato não encontrado" });
   const raw = await queryAll(
     "SELECT id, artifact_id, version_number, storage_key, note, created_at FROM artifact_versions WHERE artifact_id = ? ORDER BY version_number DESC",
     [req.params.id]
@@ -359,13 +384,14 @@ app.get("/api/artifacts/:id/versions", async (req, res) => {
 
 // Editar conteúdo (cria nova versão preservando a anterior)
 app.put("/api/artifacts/:id", async (req, res) => {
-  const existing = (await queryAll("SELECT * FROM artifacts WHERE id = ?", [req.params.id]))[0];
+  const ownerId = getOwnerId(req);
+  const existing = (await queryAll("SELECT * FROM artifacts WHERE id = ? AND owner_id = ?", [req.params.id, ownerId]))[0];
   if (!existing) return res.status(404).json({ error: "Artefato não encontrado" });
   if (typeof req.body.content !== "string") {
     return res.status(400).json({ error: "Campo content obrigatório" });
   }
   const updated = await archiveAndUpdateArtifact(existing, req.body.content, req.body.title, req.body.note || "Edição");
-  broadcastEvent("artifact_updated", {
+  broadcastEvent(ownerId, "artifact_updated", {
     artifactId: updated.id,
     title: updated.title,
     version: updated.current_version,
@@ -376,7 +402,8 @@ app.put("/api/artifacts/:id", async (req, res) => {
 
 // Restaurar uma versão anterior
 app.post("/api/artifacts/:id/restore/:versionId", async (req, res) => {
-  const existing = (await queryAll("SELECT * FROM artifacts WHERE id = ?", [req.params.id]))[0];
+  const ownerId = getOwnerId(req);
+  const existing = (await queryAll("SELECT * FROM artifacts WHERE id = ? AND owner_id = ?", [req.params.id, ownerId]))[0];
   const version = (await queryAll("SELECT * FROM artifact_versions WHERE id = ? AND artifact_id = ?", [
     req.params.versionId,
     req.params.id
@@ -385,7 +412,7 @@ app.post("/api/artifacts/:id/restore/:versionId", async (req, res) => {
 
   const oldContent = await readStorageFile(version.storage_key);
   const updated = await archiveAndUpdateArtifact(existing, oldContent, existing.title, `Restaurado da v${version.version_number}`);
-  broadcastEvent("artifact_restored", {
+  broadcastEvent(ownerId, "artifact_restored", {
     artifactId: updated.id,
     title: updated.title,
     version: updated.current_version,
@@ -396,8 +423,9 @@ app.post("/api/artifacts/:id/restore/:versionId", async (req, res) => {
 
 // Mover ou reclassificar artefato
 app.patch("/api/artifacts/:id", async (req, res) => {
+  const ownerId = getOwnerId(req);
   const { id } = req.params;
-  const existing = (await queryAll("SELECT * FROM artifacts WHERE id = ?", [id]))[0];
+  const existing = (await queryAll("SELECT * FROM artifacts WHERE id = ? AND owner_id = ?", [id, ownerId]))[0];
   if (!existing) return res.status(404).json({ error: "Artefato não encontrado" });
 
   const folder_id = req.body.folder_id !== undefined ? req.body.folder_id : existing.folder_id;
@@ -405,39 +433,42 @@ app.patch("/api/artifacts/:id", async (req, res) => {
   const title = req.body.title !== undefined ? req.body.title : existing.title;
   const now = new Date().toISOString();
 
-  await runSql("UPDATE artifacts SET folder_id = ?, project_id = ?, title = ?, updated_at = ? WHERE id = ?", [
+  await runSql("UPDATE artifacts SET folder_id = ?, project_id = ?, title = ?, updated_at = ? WHERE id = ? AND owner_id = ?", [
     folder_id,
     project_id,
     title,
     now,
-    id
+    id,
+    ownerId
   ]);
   persistDb();
-  broadcastEvent("artifact_moved", { artifactId: id, title, message: `"${title}" atualizado` });
+  broadcastEvent(ownerId, "artifact_moved", { artifactId: id, title, message: `"${title}" atualizado` });
   res.json({ ...existing, folder_id, project_id, title, updated_at: now });
 });
 
 // Excluir artefato
 app.delete("/api/artifacts/:id", async (req, res) => {
-  const existing = (await queryAll("SELECT * FROM artifacts WHERE id = ?", [req.params.id]))[0];
+  const ownerId = getOwnerId(req);
+  const existing = (await queryAll("SELECT * FROM artifacts WHERE id = ? AND owner_id = ?", [req.params.id, ownerId]))[0];
   if (existing) {
     await deleteStorageFile(existing.storage_key);
-    await runSql("DELETE FROM artifacts WHERE id = ?", [req.params.id]);
+    await runSql("DELETE FROM artifacts WHERE id = ? AND owner_id = ?", [req.params.id, ownerId]);
     persistDb();
-    broadcastEvent("artifact_deleted", { artifactId: req.params.id, title: existing.title, message: `"${existing.title}" removido` });
+    broadcastEvent(ownerId, "artifact_deleted", { artifactId: req.params.id, title: existing.title, message: `"${existing.title}" removido` });
   }
   res.json({ ok: true });
 });
 
 // Excluir pasta (move filhos para parent_id da pasta para não perder arquivos)
 app.delete("/api/folders/:id", async (req, res) => {
-  const folder = (await queryAll("SELECT * FROM folders WHERE id = ?", [req.params.id]))[0];
+  const ownerId = getOwnerId(req);
+  const folder = (await queryAll("SELECT * FROM folders WHERE id = ? AND owner_id = ?", [req.params.id, ownerId]))[0];
   if (folder) {
-    await runSql("UPDATE artifacts SET folder_id = ? WHERE folder_id = ?", [folder.parent_id, folder.id]);
-    await runSql("UPDATE folders SET parent_id = ? WHERE parent_id = ?", [folder.parent_id, folder.id]);
-    await runSql("DELETE FROM folders WHERE id = ?", [folder.id]);
+    await runSql("UPDATE artifacts SET folder_id = ? WHERE folder_id = ? AND owner_id = ?", [folder.parent_id, folder.id, ownerId]);
+    await runSql("UPDATE folders SET parent_id = ? WHERE parent_id = ? AND owner_id = ?", [folder.parent_id, folder.id, ownerId]);
+    await runSql("DELETE FROM folders WHERE id = ? AND owner_id = ?", [folder.id, ownerId]);
     persistDb();
-    broadcastEvent("folder_deleted", { title: folder.name, message: `Pasta "${folder.name}" removida` });
+    broadcastEvent(ownerId, "folder_deleted", { title: folder.name, message: `Pasta "${folder.name}" removida` });
   }
   res.json({ ok: true });
 });

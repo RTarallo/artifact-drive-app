@@ -11,6 +11,8 @@ const DATA_DIR = path.join(ROOT_DIR, "data");
 const STORAGE_DIR = path.join(ROOT_DIR, "storage");
 const DB_PATH = path.join(DATA_DIR, "artifact-drive.sqlite");
 
+export const DEFAULT_OWNER_ID = "bafe108d-c8b1-44ef-8b85-da45aad1aaee";
+
 const USE_PG = Boolean(process.env.DATABASE_URL);
 const SUPABASE_URL = process.env.SUPABASE_URL?.replace(/\/$/, "");
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -47,12 +49,14 @@ export async function getDb() {
     await pgPool.query(`
       CREATE TABLE IF NOT EXISTS projects (
         id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL DEFAULT '${DEFAULT_OWNER_ID}',
         name TEXT NOT NULL,
         color TEXT NOT NULL DEFAULT '#E63888',
         created_at TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS folders (
         id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL DEFAULT '${DEFAULT_OWNER_ID}',
         project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
         parent_id TEXT,
         name TEXT NOT NULL,
@@ -61,6 +65,7 @@ export async function getDb() {
       );
       CREATE TABLE IF NOT EXISTS artifacts (
         id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL DEFAULT '${DEFAULT_OWNER_ID}',
         project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
         folder_id TEXT,
         type TEXT NOT NULL CHECK(type IN ('html', 'md')),
@@ -87,6 +92,12 @@ export async function getDb() {
         tag_id TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
         PRIMARY KEY (artifact_id, tag_id)
       );
+    `);
+
+    await pgPool.query(`
+      ALTER TABLE projects ADD COLUMN IF NOT EXISTS owner_id TEXT NOT NULL DEFAULT '${DEFAULT_OWNER_ID}';
+      ALTER TABLE folders ADD COLUMN IF NOT EXISTS owner_id TEXT NOT NULL DEFAULT '${DEFAULT_OWNER_ID}';
+      ALTER TABLE artifacts ADD COLUMN IF NOT EXISTS owner_id TEXT NOT NULL DEFAULT '${DEFAULT_OWNER_ID}';
     `);
 
     if (USE_SUPABASE_STORAGE) {
@@ -167,6 +178,12 @@ export async function getDb() {
   if (!cols.includes("current_version")) {
     sqliteDb.run("ALTER TABLE artifacts ADD COLUMN current_version INTEGER NOT NULL DEFAULT 1;");
   }
+  for (const tbl of ["projects", "folders", "artifacts"]) {
+    const tCols = (await queryAll(`PRAGMA table_info(${tbl})`)).map((c) => c.name);
+    if (!tCols.includes("owner_id")) {
+      sqliteDb.run(`ALTER TABLE ${tbl} ADD COLUMN owner_id TEXT NOT NULL DEFAULT '${DEFAULT_OWNER_ID}';`);
+    }
+  }
 
   await seedIfEmpty();
   persistDb();
@@ -240,6 +257,18 @@ export async function runSql(sql, params = []) {
   const stmt = sqliteDb.prepare(sql);
   stmt.run(params);
   stmt.free();
+}
+
+export async function ensureUserStarterProject(ownerId) {
+  const existing = await queryAll("SELECT id FROM projects WHERE owner_id = ? LIMIT 1", [ownerId]);
+  if (existing.length > 0) return;
+  const now = new Date().toISOString();
+  const id = `proj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  await runSql(
+    "INSERT INTO projects (id, owner_id, name, color, created_at) VALUES (?, ?, ?, ?, ?)",
+    [id, ownerId, "Meu Projeto", "#059669", now]
+  );
+  persistDb();
 }
 
 async function seedIfEmpty() {
