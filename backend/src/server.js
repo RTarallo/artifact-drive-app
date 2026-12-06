@@ -26,11 +26,17 @@ app.use(cors());
 app.use(express.json({ limit: "10mb" }));
 
 // ---------- Autenticação (Supabase Auth) ----------
-// Ativa apenas quando SUPABASE_URL + SUPABASE_PUBLISHABLE_KEY existirem.
+// Ativa automaticamente quando SUPABASE_URL está configurada (produção/Render).
 // Aceita: Bearer JWT do Supabase, ou cabeçalho x-api-key (scripts/IAs).
 const AUTH_SUPABASE_URL = process.env.SUPABASE_URL?.replace(/\/$/, "");
-const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY;
-const AUTH_ENABLED = Boolean(AUTH_SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY);
+const SUPABASE_PUBLISHABLE_KEY =
+  process.env.SUPABASE_PUBLISHABLE_KEY ||
+  (AUTH_SUPABASE_URL === "https://iisjwiirbmfskysyullc.supabase.co"
+    ? "sb_publishable_7ooJ9NbGPPANWm-eP8kAhw_uYXz56Rd"
+    : "");
+const AUTH_ENABLED =
+  Boolean(AUTH_SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY) &&
+  process.env.DISABLE_AUTH !== "true";
 const API_KEY = process.env.API_KEY;
 const ALLOWED_EMAILS = (process.env.ALLOWED_EMAILS || "")
   .split(",")
