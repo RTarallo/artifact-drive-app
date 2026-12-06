@@ -171,6 +171,45 @@ export const DESIGN_THEMES = [
     `
   },
   {
+    id: "executive-magenta",
+    name: "Executive Magenta (Clean)",
+    desc: "Versão executiva e sóbria: ameixa refinado (#BE185D), ardósia e bordas finas 1px.",
+    fonts: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap",
+    tokens: {
+      bgCanvas: "#FAFAFB",
+      bgDot: "#E4E4E7",
+      surface: "#FFFFFF",
+      surfaceAux: "#F4F4F5",
+      border: "#E4E4E7",
+      textPrimary: "#18181B",
+      textBody: "#52525B",
+      textMuted: "#71717A",
+      primary: "#BE185D",
+      primaryTint: "#FDF2F8",
+      primaryText: "#9D174D",
+      secondary: "#334155",
+      secondaryTint: "#F1F5F9",
+      success: "#059669",
+      successBg: "#ECFDF5",
+      warning: "#D97706",
+      warningBg: "#FFFBEB",
+      barBg: "rgba(24, 24, 27, 0.94)"
+    },
+    extraCss: `
+      body { font-family: "Inter", system-ui, sans-serif !important; }
+      .editorial-header { border-radius: 10px !important; border-top: 2.5px solid #BE185D !important; box-shadow: 0 1px 3px rgba(9,9,11,0.04) !important; }
+      .diagram-frame { background: rgba(255, 255, 255, 0.88) !important; border-radius: 12px !important; border: 1px solid #E4E4E7 !important; }
+      .node { border-radius: 10px !important; border: 1px solid #E4E4E7 !important; box-shadow: 0 2px 6px rgba(9,9,11,0.04) !important; }
+      .node--primary { border-top: 2px solid #BE185D !important; }
+      .node--secondary { border-top: 2px solid #334155 !important; }
+      .node--success { border-top: 2px solid #059669 !important; }
+      .node--warning { border-top: 2px solid #D97706 !important; }
+      .kpi-card { border-radius: 8px !important; background: #FAFAFA !important; }
+      .node-icon { border-radius: 6px !important; }
+      .edge-pill { box-shadow: 0 1px 3px rgba(9,9,11,0.05) !important; border-color: #E4E4E7 !important; color: #52525B !important; }
+    `
+  },
+  {
     id: "editorial-magenta",
     name: "Editorial Magenta (Original)",
     desc: "Visual claro vibrante com cards arredondados e sombras suaves (base do a-1).",
