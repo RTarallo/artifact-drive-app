@@ -430,8 +430,10 @@ export default function App({ user = null, onSignOut = null }) {
       {isSyncing && !initialLoading && <div className="sync-bar" />}
       <Sidebar
         projects={projects}
+        folders={folders}
         artifacts={artifacts}
         currentProjectId={currentProjectId}
+        currentFolderId={currentFolderId}
         filter={filter}
         loading={initialLoading}
         sseConnected={sseConnected}
@@ -440,6 +442,10 @@ export default function App({ user = null, onSignOut = null }) {
         onSelectProject={(id) => {
           setCurrentProjectId(id);
           setCurrentFolderId(null);
+        }}
+        onSelectFolder={(projectId, folderId) => {
+          setCurrentProjectId(projectId);
+          setCurrentFolderId(folderId);
         }}
         onSelectFilter={setFilter}
         onOpenNew={() => setNewModalOpen(true)}
