@@ -228,7 +228,7 @@ export default function ViewerModal({
               />
               <div className="live-preview">
                 {artifact.type === "html" ? (
-                  <iframe sandbox="allow-scripts allow-same-origin" srcDoc={draftContent} title="Preview ao vivo" />
+                  <iframe sandbox="allow-scripts" srcDoc={draftContent} title="Preview ao vivo" />
                 ) : (
                   <div className="md-reader" dangerouslySetInnerHTML={{ __html: parseSimpleMarkdown(draftContent) }} />
                 )}
@@ -236,7 +236,7 @@ export default function ViewerModal({
             </div>
           ) : artifact.type === "html" ? (
             <iframe
-              sandbox="allow-scripts allow-same-origin"
+              sandbox="allow-scripts"
               srcDoc={displayedContent}
               title={artifact.title}
             />

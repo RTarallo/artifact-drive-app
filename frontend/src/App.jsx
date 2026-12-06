@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import { FileText, FolderPlus, Globe, MagnifyingGlass, UploadSimple, X } from "@phosphor-icons/react";
+import { Copy, FileText, FolderPlus, Globe, MagnifyingGlass, Palette, UploadSimple, X } from "@phosphor-icons/react";
 import { api } from "./api";
 import { getAccessToken } from "./auth";
+import { DESIGN_THEMES, buildFlowHtml, buildThemePrompt } from "./templates/designVariations";
 import Sidebar from "./components/Sidebar";
 import FolderCard from "./components/FolderCard";
 import ArtifactCard from "./components/ArtifactCard";
@@ -38,6 +39,7 @@ export default function App({ user = null, onSignOut = null }) {
   const [conflictsQueue, setConflictsQueue] = useState([]);
   const [deleteFolderTarget, setDeleteFolderTarget] = useState(null);
   const [editingProject, setEditingProject] = useState(null);
+  const [variationsOpen, setVariationsOpen] = useState(false);
   const [toast, setToast] = useState(null);
 
   const fileInputRef = useRef(null);
@@ -115,6 +117,7 @@ export default function App({ user = null, onSignOut = null }) {
       setRemoveModal(null);
       setDeleteFolderTarget(null);
       setEditingProject(null);
+      setVariationsOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -347,6 +350,33 @@ export default function App({ user = null, onSignOut = null }) {
       setProjects(prevProjects);
       setCurrentProjectId("all");
       showToast(`Erro ao criar projeto: ${e.message}`);
+    } finally {
+      setIsSyncing(false);
+    }
+  }
+
+  async function handleUseVariation(theme) {
+    const title = `Fluxo de Atendimento — ${theme.name}`;
+    const content = buildFlowHtml(theme);
+    const project_id = getActiveProjectId();
+    const tempId = `temp-var-${Date.now()}`;
+
+    setVariationsOpen(false);
+    setArtifacts((list) => [
+      { id: tempId, project_id, folder_id: currentFolderId, type: "html", title, content, snippet: content.slice(0, 200), current_version: 1, updated_at: new Date().toISOString() },
+      ...list
+    ]);
+    showToast(`Criando "${title}"...`);
+    setIsSyncing(true);
+    try {
+      const res = await api.createArtifact({ project_id, folder_id: currentFolderId, type: "html", title, content });
+      const created = res.artifacts?.[0];
+      await refresh();
+      if (created) setViewingArtifact(created);
+      showToast(`"${title}" criado!`);
+    } catch (e) {
+      showToast(`Erro ao criar variação: ${e.message}`);
+      await refresh();
     } finally {
       setIsSyncing(false);
     }
@@ -601,6 +631,13 @@ export default function App({ user = null, onSignOut = null }) {
                     <UploadSimple size={28} weight="duotone" />
                   </div>
                   <span className="create-tile-name">Importar Arquivo</span>
+                </button>
+
+                <button className="create-tile" onClick={() => setVariationsOpen(true)}>
+                  <div className="create-tile-box tile-violet">
+                    <Palette size={28} weight="duotone" />
+                  </div>
+                  <span className="create-tile-name">Variações de Design</span>
                 </button>
               </div>
             </div>
@@ -950,6 +987,52 @@ export default function App({ user = null, onSignOut = null }) {
             <div className="dialog-footer">
               <button className="btn-ghost" onClick={() => setEditingProject(null)}>Cancelar</button>
               <button className="btn-primary" onClick={handleUpdateProject}>Salvar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {variationsOpen && (
+        <div className="modal-backdrop" onClick={() => setVariationsOpen(false)}>
+          <div className="variations-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="dialog-header">
+              <h3>Variações de Design (base: Fluxo de Atendimento IA)</h3>
+              <button className="dialog-close" onClick={() => setVariationsOpen(false)}><X size={15} /></button>
+            </div>
+            <div className="variations-grid">
+              {DESIGN_THEMES.map((theme) => (
+                <div key={theme.id} className="variation-card">
+                  <div className="variation-preview" style={{ background: theme.tokens.bgCanvas }}>
+                    <iframe sandbox="allow-scripts" srcDoc={buildFlowHtml(theme)} title={theme.name} />
+                  </div>
+                  <div className="variation-body">
+                    <div className="variation-head">
+                      <span className="variation-title">{theme.name}</span>
+                      <div className="variation-swatches">
+                        <span className="swatch" style={{ background: theme.tokens.bgCanvas }} />
+                        <span className="swatch" style={{ background: theme.tokens.primary }} />
+                        <span className="swatch" style={{ background: theme.tokens.secondary }} />
+                      </div>
+                    </div>
+                    <p className="variation-desc">{theme.desc}</p>
+                    <div className="variation-actions">
+                      <button className="btn-primary" style={{ flex: 1, justifyContent: "center" }} onClick={() => handleUseVariation(theme)}>
+                        Usar estilo
+                      </button>
+                      <button
+                        className="btn-ghost"
+                        title="Copiar prompt de tokens para IA"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(buildThemePrompt(theme));
+                          showToast(`Tokens de "${theme.name}" copiados!`);
+                        }}
+                      >
+                        <Copy size={14} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>

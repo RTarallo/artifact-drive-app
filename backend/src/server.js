@@ -52,7 +52,21 @@ function safeEqual(a, b) {
   return ab.length === bb.length && crypto.timingSafeEqual(ab, bb);
 }
 
+function parseJwtExpMs(token) {
+  try {
+    const parts = String(token).split(".");
+    if (parts.length !== 3) return null;
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    return typeof payload.exp === "number" ? payload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
 async function verifyToken(token) {
+  const jwtExpMs = parseJwtExpMs(token);
+  if (jwtExpMs && jwtExpMs <= Date.now()) return null;
+
   const cached = tokenCache.get(token);
   if (cached && cached.exp > Date.now()) return cached.user;
   const res = await fetch(`${AUTH_SUPABASE_URL}/auth/v1/user`, {
@@ -61,7 +75,8 @@ async function verifyToken(token) {
   if (!res.ok) return null;
   const user = await res.json();
   if (tokenCache.size > 500) tokenCache.clear();
-  tokenCache.set(token, { user, exp: Date.now() + 60_000 });
+  const cacheUntil = jwtExpMs ? Math.min(Date.now() + 60_000, jwtExpMs) : Date.now() + 60_000;
+  tokenCache.set(token, { user, exp: cacheUntil });
   return user;
 }
 
@@ -103,7 +118,25 @@ app.use("/api", async (req, res, next) => {
 await getDb();
 
 function getOwnerId(req) {
-  return req.user?.id || req.get("x-owner-id") || DEFAULT_OWNER_ID;
+  if (req.user?.id) return req.user.id;
+  if (AUTH_ENABLED) return process.env.API_KEY_OWNER_ID || DEFAULT_OWNER_ID;
+  return req.get("x-owner-id") || DEFAULT_OWNER_ID;
+}
+
+async function assertOwnedRefs(ownerId, { project_id, folder_id, parent_id }) {
+  if (project_id) {
+    const proj = (await queryAll("SELECT id FROM projects WHERE id = ? AND owner_id = ?", [project_id, ownerId]))[0];
+    if (!proj) return false;
+  }
+  if (folder_id) {
+    const folder = (await queryAll("SELECT id FROM folders WHERE id = ? AND owner_id = ?", [folder_id, ownerId]))[0];
+    if (!folder) return false;
+  }
+  if (parent_id) {
+    const parent = (await queryAll("SELECT id FROM folders WHERE id = ? AND owner_id = ?", [parent_id, ownerId]))[0];
+    if (!parent) return false;
+  }
+  return true;
 }
 
 // Server-Sent Events (SSE) para notificar o frontend em tempo real (por usuário)
@@ -141,6 +174,8 @@ app.get("/view/:id", async (req, res) => {
   const content = await readStorageFile(existing.storage_key);
 
   if (existing.type === "html") {
+    res.setHeader("Content-Security-Policy", "sandbox allow-scripts allow-forms allow-popups");
+    res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     return res.send(content);
   }
@@ -172,7 +207,7 @@ app.post("/api/projects", async (req, res) => {
   const ownerId = getOwnerId(req);
   const { name, color = "#059669" } = req.body;
   if (!name?.trim()) return res.status(400).json({ error: "Nome obrigatório" });
-  const id = `proj-${Date.now()}`;
+  const id = `proj-${crypto.randomUUID()}`;
   const now = new Date().toISOString();
   await runSql("INSERT INTO projects (id, owner_id, name, color, created_at) VALUES (?, ?, ?, ?, ?)", [id, ownerId, name.trim(), color, now]);
   persistDb();
@@ -198,7 +233,10 @@ app.post("/api/folders", async (req, res) => {
   const ownerId = getOwnerId(req);
   const { project_id = null, parent_id = null, name, color = "#059669" } = req.body;
   if (!name?.trim()) return res.status(400).json({ error: "Nome obrigatório" });
-  const id = `f-${Date.now()}`;
+  if (!(await assertOwnedRefs(ownerId, { project_id, parent_id }))) {
+    return res.status(403).json({ error: "Projeto ou pasta de origem sem permissão" });
+  }
+  const id = `f-${crypto.randomUUID()}`;
   const now = new Date().toISOString();
   await runSql(
     "INSERT INTO folders (id, owner_id, project_id, parent_id, name, color, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -222,8 +260,11 @@ app.post("/api/folders/group", async (req, res) => {
   if (!Array.isArray(artifactIds) || artifactIds.length < 2 || !name?.trim()) {
     return res.status(400).json({ error: "Informe ao menos 2 artefatos e o nome da pasta" });
   }
+  if (!(await assertOwnedRefs(ownerId, { project_id, parent_id }))) {
+    return res.status(403).json({ error: "Projeto ou pasta de origem sem permissão" });
+  }
 
-  const folderId = `f-${Date.now()}`;
+  const folderId = `f-${crypto.randomUUID()}`;
   const now = new Date().toISOString();
 
   await runSql(
@@ -285,6 +326,9 @@ app.post("/api/artifacts/batch", upload.array("files"), async (req, res) => {
   const rawProj = req.body.project_id;
   const projectId = rawProj && rawProj !== "null" && rawProj !== "all" ? rawProj : null;
   const folderId = req.body.folder_id && req.body.folder_id !== "null" ? req.body.folder_id : null;
+  if (!(await assertOwnedRefs(ownerId, { project_id: projectId, folder_id: folderId }))) {
+    return res.status(403).json({ error: "Projeto ou pasta sem permissão" });
+  }
   const checkConflicts = req.body.conflictMode === "check";
   const now = new Date().toISOString();
   const created = [];
@@ -315,7 +359,7 @@ app.post("/api/artifacts/batch", upload.array("files"), async (req, res) => {
         }
       }
 
-      const id = `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const id = `a-${crypto.randomUUID()}`;
       const key = `${id}.${type}`;
       const snippet = extractSnippet(type, content);
 
@@ -329,7 +373,7 @@ app.post("/api/artifacts/batch", upload.array("files"), async (req, res) => {
   } else if (req.body.title) {
     const type = req.body.type === "md" ? "md" : "html";
     const content = req.body.content || "";
-    const id = `a-${Date.now()}`;
+    const id = `a-${crypto.randomUUID()}`;
     const key = `${id}.${type}`;
     const snippet = extractSnippet(type, content);
     await saveStorageFile(key, content);
@@ -438,6 +482,9 @@ app.patch("/api/artifacts/:id", async (req, res) => {
 
   const folder_id = req.body.folder_id !== undefined ? req.body.folder_id : existing.folder_id;
   const project_id = req.body.project_id !== undefined ? req.body.project_id : existing.project_id;
+  if (!(await assertOwnedRefs(ownerId, { project_id, folder_id }))) {
+    return res.status(403).json({ error: "Projeto ou pasta de destino sem permissão" });
+  }
   const title = req.body.title !== undefined ? req.body.title : existing.title;
   const now = new Date().toISOString();
 
@@ -459,6 +506,10 @@ app.delete("/api/artifacts/:id", async (req, res) => {
   const ownerId = getOwnerId(req);
   const existing = (await queryAll("SELECT * FROM artifacts WHERE id = ? AND owner_id = ?", [req.params.id, ownerId]))[0];
   if (existing) {
+    const versions = await queryAll("SELECT storage_key FROM artifact_versions WHERE artifact_id = ?", [req.params.id]);
+    for (const v of versions) {
+      await deleteStorageFile(v.storage_key);
+    }
     await deleteStorageFile(existing.storage_key);
     await runSql("DELETE FROM artifacts WHERE id = ? AND owner_id = ?", [req.params.id, ownerId]);
     persistDb();
@@ -489,6 +540,13 @@ if (fs.existsSync(FRONTEND_DIST)) {
     res.sendFile(path.join(FRONTEND_DIST, "index.html"));
   });
 }
+
+// Middleware global de tratamento de erros (evita vazar stack traces)
+app.use((err, req, res, next) => {
+  const status = err.status || err.statusCode || (err.code === "LIMIT_FILE_SIZE" ? 413 : 500);
+  const message = status >= 500 ? "Erro interno do servidor" : err.message || "Requisição inválida";
+  res.status(status).json({ error: message });
+});
 
 const PORT = process.env.PORT || 3001;
 app.listen(PORT, () => {

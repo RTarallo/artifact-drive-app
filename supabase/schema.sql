@@ -49,3 +49,29 @@ CREATE TABLE IF NOT EXISTS artifact_tags (
   tag_id TEXT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
   PRIMARY KEY (artifact_id, tag_id)
 );
+
+-- Row Level Security (RLS): o backend usa SUPABASE_SERVICE_KEY (bypass),
+-- enquanto chamadas diretas via SUPABASE_PUBLISHABLE_KEY ficam restritas ao dono.
+ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE folders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE artifacts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE artifact_versions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tags ENABLE ROW LEVEL SECURITY;
+ALTER TABLE artifact_tags ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY projects_owner_policy ON projects
+  FOR ALL USING (auth.uid()::text = owner_id) WITH CHECK (auth.uid()::text = owner_id);
+
+CREATE POLICY folders_owner_policy ON folders
+  FOR ALL USING (auth.uid()::text = owner_id) WITH CHECK (auth.uid()::text = owner_id);
+
+CREATE POLICY artifacts_owner_policy ON artifacts
+  FOR ALL USING (auth.uid()::text = owner_id) WITH CHECK (auth.uid()::text = owner_id);
+
+CREATE POLICY artifact_versions_owner_policy ON artifact_versions
+  FOR ALL USING (
+    EXISTS (
+      SELECT 1 FROM artifacts a
+      WHERE a.id = artifact_versions.artifact_id AND a.owner_id = auth.uid()::text
+    )
+  );

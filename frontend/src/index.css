@@ -416,7 +416,61 @@ body {
 .tile-orange { background: #FFF7ED; color: #EA580C; }
 .tile-slate { background: #F4F4F5; color: #3F3F46; }
 .tile-amber { background: #FEFCE8; color: #CA8A04; }
+.tile-violet { background: #F5F3FF; color: #6D28D9; }
 .create-tile-name { font-size: 12.5px; font-weight: 500; color: var(--text-primary); }
+
+/* Design Variations Gallery Modal */
+.variations-modal {
+  width: 92vw;
+  max-width: 1020px;
+  max-height: 88vh;
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: var(--shadow-modal);
+}
+.variations-grid {
+  padding: 20px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 16px;
+}
+.variation-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.variation-card:hover { border-color: var(--border-hover); box-shadow: var(--shadow-md); }
+.variation-preview {
+  height: 156px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+  position: relative;
+  pointer-events: none;
+}
+.variation-preview iframe {
+  width: 1560px;
+  height: 860px;
+  border: none;
+  transform: scale(0.2);
+  transform-origin: top left;
+  pointer-events: none;
+}
+.variation-body { padding: 12px 14px; flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.variation-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.variation-title { font-size: 13.5px; font-weight: 600; color: var(--text-primary); }
+.variation-swatches { display: flex; gap: 4px; }
+.swatch { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.12); }
+.variation-desc { font-size: 12px; color: var(--text-secondary); margin: 0 0 8px; }
+.variation-actions { display: flex; gap: 8px; margin-top: auto; }
 
 .breadcrumb {
   display: flex;
