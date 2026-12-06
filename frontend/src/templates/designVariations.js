@@ -1,8 +1,180 @@
 export const DESIGN_THEMES = [
   {
+    id: "brutalism",
+    name: "Brutalism (awesome-design-skills)",
+    desc: "Concreto cru: cantos 0px, borda 2.5px preta, sombra dura e tipografia grotesca.",
+    fonts: "https://fonts.googleapis.com/css2?family=Darker+Grotesque:wght@600;800&family=JetBrains+Mono:wght@500;700&display=swap",
+    tokens: {
+      bgCanvas: "#F4F3EE",
+      bgDot: "#111827",
+      surface: "#FFFFFF",
+      surfaceAux: "#EBE9E1",
+      border: "#111827",
+      textPrimary: "#111827",
+      textBody: "#1F2937",
+      textMuted: "#374151",
+      primary: "#DD614C",
+      primaryTint: "#FDE8E4",
+      primaryText: "#7F1D1D",
+      secondary: "#DAA144",
+      secondaryTint: "#FEF3C7",
+      success: "#111827",
+      successBg: "#D1FAE5",
+      warning: "#DAA144",
+      warningBg: "#FEF3C7",
+      barBg: "#111827"
+    },
+    extraCss: `
+      body { font-family: "Darker Grotesque", system-ui, sans-serif; background-image: linear-gradient(to right, rgba(17,24,39,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(17,24,39,0.08) 1px, transparent 1px); background-size: 32px 32px; }
+      .editorial-header, .diagram-frame, .node, .kpi-card, .edge-pill, .nav-pill { border-radius: 0 !important; border: 2.5px solid #111827 !important; box-shadow: 5px 5px 0 #111827 !important; }
+      .diagram-frame { background: #FFFFFF !important; }
+      .node--primary { border-top: 6px solid #DD614C !important; }
+      .node--secondary { border-top: 6px solid #DAA144 !important; }
+      .node-icon, .node-tag, .eyebrow, .frame-badge { border-radius: 0 !important; border: 1.5px solid #111827 !important; font-family: "JetBrains Mono", monospace; }
+      .figma-bar, .figma-bar button { border-radius: 0 !important; border: 2px solid #FFFFFF; }
+      h1, h2, .node-title { text-transform: uppercase; letter-spacing: -0.02em; }
+    `
+  },
+  {
+    id: "neo-brutalism",
+    name: "Neo-Brutalism Pop",
+    desc: "Blocos coloridos vibrantes com contorno preto e sombra deslocada.",
+    fonts: "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap",
+    tokens: {
+      bgCanvas: "#FFFDF5",
+      bgDot: "#D4D4D8",
+      surface: "#FFFFFF",
+      surfaceAux: "#FEF08A",
+      border: "#18181B",
+      textPrimary: "#18181B",
+      textBody: "#27272A",
+      textMuted: "#52525B",
+      primary: "#EC4899",
+      primaryTint: "#FBCFE8",
+      primaryText: "#831843",
+      secondary: "#3B82F6",
+      secondaryTint: "#BAE6FD",
+      success: "#10B981",
+      successBg: "#BBF7D0",
+      warning: "#F59E0B",
+      warningBg: "#FEF08A",
+      barBg: "#18181B"
+    },
+    extraCss: `
+      body { font-family: "Space Grotesk", system-ui, sans-serif; }
+      .editorial-header { background: #FEF08A !important; border: 2.5px solid #18181B !important; border-radius: 12px !important; box-shadow: 5px 5px 0 #18181B !important; }
+      .diagram-frame { background: #FFFFFF !important; border: 2.5px solid #18181B !important; border-radius: 14px !important; box-shadow: 6px 6px 0 #18181B !important; }
+      .node { border: 2.5px solid #18181B !important; border-radius: 10px !important; box-shadow: 4px 4px 0 #18181B !important; }
+      .node--primary { background: #FBCFE8 !important; }
+      .node--secondary { background: #E0F2FE !important; }
+      .node--success { background: #BBF7D0 !important; }
+      .node--warning { background: #FEF08A !important; }
+      .kpi-card { background: #FFFFFF !important; border: 2px solid #18181B !important; box-shadow: 3px 3px 0 #18181B !important; }
+      .edge-pill, .nav-pill { border: 2px solid #18181B !important; box-shadow: 2px 2px 0 #18181B !important; }
+    `
+  },
+  {
+    id: "swiss-grid",
+    name: "Swiss International Grid",
+    desc: "Tipografia suíça rigorosa, 0px de raio, zero sombras e acento vermelho puro.",
+    fonts: "https://fonts.googleapis.com/css2?family=Inter:wght@500;700;900&display=swap",
+    tokens: {
+      bgCanvas: "#FFFFFF",
+      bgDot: "#E5E5E5",
+      surface: "#FFFFFF",
+      surfaceAux: "#F5F5F5",
+      border: "#171717",
+      textPrimary: "#0A0A0A",
+      textBody: "#404040",
+      textMuted: "#737373",
+      primary: "#DC2626",
+      primaryTint: "#FEE2E2",
+      primaryText: "#991B1B",
+      secondary: "#0A0A0A",
+      secondaryTint: "#F5F5F5",
+      success: "#0A0A0A",
+      successBg: "#F5F5F5",
+      warning: "#DC2626",
+      warningBg: "#FEE2E2",
+      barBg: "#0A0A0A"
+    },
+    extraCss: `
+      body { font-family: "Inter", Helvetica, Arial, sans-serif; background-image: linear-gradient(to right, #F0F0F0 1px, transparent 1px), linear-gradient(to bottom, #F0F0F0 1px, transparent 1px); background-size: 40px 40px; }
+      .editorial-header, .diagram-frame, .node, .kpi-card, .edge-pill, .nav-pill, .node-icon, .node-tag, .eyebrow, .frame-badge { border-radius: 0 !important; box-shadow: none !important; }
+      .editorial-header { border: none !important; border-top: 6px solid #0A0A0A !important; border-bottom: 2px solid #0A0A0A !important; }
+      .diagram-frame { background: #FFFFFF !important; border: 1.5px solid #0A0A0A !important; }
+      .node { border: 1px solid #0A0A0A !important; }
+      .node--primary { border-top: 4px solid #DC2626 !important; }
+      h1 { font-weight: 900 !important; letter-spacing: -0.04em !important; }
+    `
+  },
+  {
+    id: "editorial-serif",
+    name: "Editorial Magazine",
+    desc: "Papel quente com tipografia serifada Newsreader e acento terracota.",
+    fonts: "https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,700&family=Inter:wght@400;600&display=swap",
+    tokens: {
+      bgCanvas: "#FAF7F2",
+      bgDot: "#D6CFC2",
+      surface: "#FFFFFF",
+      surfaceAux: "#F5F0E6",
+      border: "#E2DACB",
+      textPrimary: "#1C1917",
+      textBody: "#44403C",
+      textMuted: "#78716C",
+      primary: "#C2410C",
+      primaryTint: "#FFEDD5",
+      primaryText: "#9A3412",
+      secondary: "#15803D",
+      secondaryTint: "#DCFCE7",
+      success: "#15803D",
+      successBg: "#DCFCE7",
+      warning: "#B45309",
+      warningBg: "#FEF3C7",
+      barBg: "#1C1917"
+    },
+    extraCss: `
+      h1, h2, .node-title { font-family: "Newsreader", Georgia, serif !important; font-weight: 600 !important; }
+      .editorial-header, .diagram-frame, .node, .kpi-card { border-radius: 6px !important; box-shadow: 0 2px 10px rgba(28,25,23,0.04) !important; }
+      .editorial-header { border-top: 3px solid #C2410C !important; border-bottom: 3px double #D6CFC2 !important; }
+    `
+  },
+  {
+    id: "midnight-blueprint",
+    name: "Midnight Blueprint CAD",
+    desc: "Grid milimetrado azul-escuro, fonte monospace e estética de engenharia.",
+    fonts: "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap",
+    tokens: {
+      bgCanvas: "#090D16",
+      bgDot: "#1E3A8A",
+      surface: "#0F172A",
+      surfaceAux: "#1E293B",
+      border: "#1E3A8A",
+      textPrimary: "#F8FAFC",
+      textBody: "#CBD5E1",
+      textMuted: "#64748B",
+      primary: "#38BDF8",
+      primaryTint: "rgba(56, 189, 248, 0.14)",
+      primaryText: "#38BDF8",
+      secondary: "#A78BFA",
+      secondaryTint: "rgba(167, 139, 250, 0.14)",
+      success: "#34D399",
+      successBg: "rgba(52, 211, 153, 0.14)",
+      warning: "#FBBF24",
+      warningBg: "rgba(251, 191, 36, 0.14)",
+      barBg: "rgba(9, 13, 22, 0.94)"
+    },
+    extraCss: `
+      body { font-family: "JetBrains Mono", monospace !important; background-image: linear-gradient(to right, rgba(30,58,138,0.28) 1px, transparent 1px), linear-gradient(to bottom, rgba(30,58,138,0.28) 1px, transparent 1px); background-size: 24px 24px; }
+      .editorial-header, .diagram-frame, .node, .kpi-card { border-radius: 6px !important; border: 1px solid #1E3A8A !important; box-shadow: none !important; }
+      .diagram-frame { background: rgba(15, 23, 42, 0.78) !important; }
+    `
+  },
+  {
     id: "editorial-magenta",
-    name: "Editorial Magenta",
-    desc: "Claro vibrante em magenta e azul profundo (base do a-1).",
+    name: "Editorial Magenta (Original)",
+    desc: "Visual claro vibrante com cards arredondados e sombras suaves (base do a-1).",
+    fonts: "",
     tokens: {
       bgCanvas: "#FAF9FC",
       bgDot: "#D9D2E9",
@@ -22,149 +194,25 @@ export const DESIGN_THEMES = [
       warning: "#F59E0B",
       warningBg: "#FEF3C7",
       barBg: "rgba(29, 27, 75, 0.92)"
-    }
-  },
-  {
-    id: "midnight-dark",
-    name: "Midnight Dark",
-    desc: "Dark mode técnico para infra, sistemas e observabilidade.",
-    tokens: {
-      bgCanvas: "#0B0F17",
-      bgDot: "#1E293B",
-      surface: "#111827",
-      surfaceAux: "#1E293B",
-      border: "#1F2937",
-      textPrimary: "#F8FAFC",
-      textBody: "#CBD5E1",
-      textMuted: "#94A3B8",
-      primary: "#38BDF8",
-      primaryTint: "rgba(56, 189, 248, 0.14)",
-      primaryText: "#38BDF8",
-      secondary: "#A78BFA",
-      secondaryTint: "rgba(167, 139, 250, 0.14)",
-      success: "#34D399",
-      successBg: "rgba(52, 211, 153, 0.14)",
-      warning: "#FBBF24",
-      warningBg: "rgba(251, 191, 36, 0.14)",
-      barBg: "rgba(15, 23, 42, 0.94)"
-    }
-  },
-  {
-    id: "warm-editorial",
-    name: "Warm Editorial",
-    desc: "Papel creme off-white com acentos coral e violeta.",
-    tokens: {
-      bgCanvas: "#FAF9F5",
-      bgDot: "#D5D0C5",
-      surface: "#FFFFFF",
-      surfaceAux: "#F8F9FB",
-      border: "#EAECF0",
-      textPrimary: "#101828",
-      textBody: "#475467",
-      textMuted: "#667085",
-      primary: "#FF5100",
-      primaryTint: "#FFF1E0",
-      primaryText: "#C43E00",
-      secondary: "#7F56D9",
-      secondaryTint: "#F3E9FC",
-      success: "#1FBA5D",
-      successBg: "#E3F6EF",
-      warning: "#F8A04D",
-      warningBg: "#FEF8E9",
-      barBg: "rgba(16, 24, 40, 0.92)"
-    }
-  },
-  {
-    id: "emerald-light",
-    name: "Emerald Light",
-    desc: "Branco limpo ultra-clean com esmeralda e ardósia.",
-    tokens: {
-      bgCanvas: "#FFFFFF",
-      bgDot: "#CBD5E1",
-      surface: "#FFFFFF",
-      surfaceAux: "#F8FAFC",
-      border: "#E2E8F0",
-      textPrimary: "#0F172A",
-      textBody: "#475569",
-      textMuted: "#64748B",
-      primary: "#10B981",
-      primaryTint: "#ECFDF5",
-      primaryText: "#047857",
-      secondary: "#0EA5E9",
-      secondaryTint: "#F0F9FF",
-      success: "#22C55E",
-      successBg: "#DCFCE7",
-      warning: "#F59E0B",
-      warningBg: "#FEF3C7",
-      barBg: "rgba(15, 23, 42, 0.92)"
-    }
-  },
-  {
-    id: "deep-blue-amber",
-    name: "Deep Blue & Amber",
-    desc: "Institucional sólido em azul marinho e laranja âmbar.",
-    tokens: {
-      bgCanvas: "#F4F6FA",
-      bgDot: "#C8D1E0",
-      surface: "#FFFFFF",
-      surfaceAux: "#F8FAFC",
-      border: "#E2E8F0",
-      textPrimary: "#0F172A",
-      textBody: "#334155",
-      textMuted: "#64748B",
-      primary: "#EC7000",
-      primaryTint: "#FFF4E8",
-      primaryText: "#B55400",
-      secondary: "#003399",
-      secondaryTint: "#EAF0FF",
-      success: "#15803D",
-      successBg: "#DCFCE7",
-      warning: "#D97706",
-      warningBg: "#FEF3C7",
-      barBg: "rgba(0, 34, 102, 0.94)"
-    }
-  },
-  {
-    id: "violet-modern",
-    name: "Violet Modern",
-    desc: "Minimalista de alto contraste em roxo vibrante e preto.",
-    tokens: {
-      bgCanvas: "#F6F5F9",
-      bgDot: "#D4CEE3",
-      surface: "#FFFFFF",
-      surfaceAux: "#F4F2F8",
-      border: "#E6E1F0",
-      textPrimary: "#111111",
-      textBody: "#4B4856",
-      textMuted: "#787488",
-      primary: "#820AD1",
-      primaryTint: "#F3E8FF",
-      primaryText: "#5B0694",
-      secondary: "#111111",
-      secondaryTint: "#EFEFEF",
-      success: "#12A150",
-      successBg: "#E8FAF0",
-      warning: "#F5A524",
-      warningBg: "#FEFCE8",
-      barBg: "rgba(30, 19, 43, 0.94)"
-    }
+    },
+    extraCss: ""
   }
 ];
 
 export function buildThemePrompt(theme) {
   const t = theme.tokens;
-  return `Gere um canvas HTML estilo Figma usando o tema "${theme.name}":
-- Fundo: ${t.bgCanvas} com grid pontilhado ${t.bgDot}
-- Superfícies: ${t.surface} (cards) e ${t.surfaceAux} (auxiliar), borda ${t.border}
-- Texto: ${t.textPrimary} (títulos), ${t.textBody} (corpo)
-- Primária: ${t.primary} (tint ${t.primaryTint})
-- Secundária: ${t.secondary} (tint ${t.secondaryTint})`;
+  return `Gere um canvas HTML estilo Figma usando o estilo "${theme.name}" (${theme.desc}):
+- Fundo: ${t.bgCanvas} | Superfícies: ${t.surface} | Borda: ${t.border}
+- Texto: ${t.textPrimary} / ${t.textBody}
+- Primária: ${t.primary} | Secundária: ${t.secondary}
+- Regras estruturais: ${theme.extraCss ? theme.extraCss.replace(/\s+/g, " ").trim() : "Cards arredondados 16px com sombras suaves."}`;
 }
 
 export function buildFlowHtml(theme) {
   const t = theme.tokens;
-  const isDark = theme.id === "midnight-dark";
-  const frameBg = isDark ? "rgba(17, 24, 39, 0.72)" : "rgba(255, 255, 255, 0.65)";
+  const isDark = theme.id === "midnight-blueprint";
+  const frameBg = isDark ? "rgba(15, 23, 42, 0.78)" : "rgba(255, 255, 255, 0.65)";
+  const fontLink = theme.fonts ? `<link rel="stylesheet" href="${theme.fonts}" />` : "";
 
   return `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -172,6 +220,7 @@ export function buildFlowHtml(theme) {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Fluxo de Atendimento IA — ${theme.name}</title>
+  ${fontLink}
   <style>
     :root {
       --bg-canvas: ${t.bgCanvas};
@@ -304,13 +353,15 @@ export function buildFlowHtml(theme) {
     .figma-bar button { background: rgba(255,255,255,0.1); color: #fff; border: none; border-radius: 9999px; padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer; }
     .figma-bar button:hover { background: var(--primary); }
     .zoom-label { min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; color: #E2E8F0; }
+
+    ${theme.extraCss || ""}
   </style>
 </head>
 <body>
   <div class="canvas-stage" id="canvasStage">
     <section class="editorial-header" id="header">
       <div>
-        <div class="eyebrow">Design System • ${theme.name}</div>
+        <div class="eyebrow">Estilo • ${theme.name}</div>
         <h1>Fluxo de Atendimento IA (Multi-etapas)</h1>
         <p class="subtitle">Arquitetura completa com entrada multi-canal, classificação de intenção, memória de sessão, orquestração com RAG + Tools, transbordo humano e telemetria.</p>
         <div class="nav-pills">

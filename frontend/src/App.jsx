@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Copy, FileText, FolderPlus, Globe, MagnifyingGlass, Palette, UploadSimple, X } from "@phosphor-icons/react";
+import { ArrowLeft, Copy, Eye, FileText, FolderPlus, Globe, MagnifyingGlass, Palette, UploadSimple, X } from "@phosphor-icons/react";
 import { api } from "./api";
 import { getAccessToken } from "./auth";
 import { DESIGN_THEMES, buildFlowHtml, buildThemePrompt } from "./templates/designVariations";
@@ -40,6 +40,7 @@ export default function App({ user = null, onSignOut = null }) {
   const [deleteFolderTarget, setDeleteFolderTarget] = useState(null);
   const [editingProject, setEditingProject] = useState(null);
   const [variationsOpen, setVariationsOpen] = useState(false);
+  const [previewTheme, setPreviewTheme] = useState(null);
   const [toast, setToast] = useState(null);
 
   const fileInputRef = useRef(null);
@@ -117,6 +118,7 @@ export default function App({ user = null, onSignOut = null }) {
       setRemoveModal(null);
       setDeleteFolderTarget(null);
       setEditingProject(null);
+      setPreviewTheme(null);
       setVariationsOpen(false);
     };
     window.addEventListener("keydown", onKey);
@@ -1002,7 +1004,12 @@ export default function App({ user = null, onSignOut = null }) {
             <div className="variations-grid">
               {DESIGN_THEMES.map((theme) => (
                 <div key={theme.id} className="variation-card">
-                  <div className="variation-preview" style={{ background: theme.tokens.bgCanvas }}>
+                  <div
+                    className="variation-preview"
+                    style={{ background: theme.tokens.bgCanvas, cursor: "pointer", pointerEvents: "auto" }}
+                    onClick={() => setPreviewTheme(theme)}
+                    title="Clique para visualizar em tela grande"
+                  >
                     <iframe sandbox="allow-scripts" srcDoc={buildFlowHtml(theme)} title={theme.name} />
                   </div>
                   <div className="variation-body">
@@ -1016,8 +1023,12 @@ export default function App({ user = null, onSignOut = null }) {
                     </div>
                     <p className="variation-desc">{theme.desc}</p>
                     <div className="variation-actions">
+                      <button className="btn-ghost" onClick={() => setPreviewTheme(theme)} title="Visualizar antes de usar">
+                        <Eye size={14} />
+                        Visualizar
+                      </button>
                       <button className="btn-primary" style={{ flex: 1, justifyContent: "center" }} onClick={() => handleUseVariation(theme)}>
-                        Usar estilo
+                        Usar
                       </button>
                       <button
                         className="btn-ghost"
@@ -1033,6 +1044,47 @@ export default function App({ user = null, onSignOut = null }) {
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {previewTheme && (
+        <div className="modal-backdrop" onClick={() => setPreviewTheme(null)}>
+          <div className="viewer-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="viewer-header">
+              <div className="viewer-title-group">
+                <button className="btn-ghost" onClick={() => setPreviewTheme(null)}>
+                  <ArrowLeft size={14} />
+                  Voltar
+                </button>
+                <h3 className="viewer-title">Preview: {previewTheme.name}</h3>
+              </div>
+              <div className="viewer-actions">
+                <button
+                  className="btn-ghost"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(buildThemePrompt(previewTheme));
+                    showToast(`Tokens de "${previewTheme.name}" copiados!`);
+                  }}
+                >
+                  <Copy size={14} />
+                  Copiar prompt
+                </button>
+                <button
+                  className="btn-primary"
+                  onClick={() => {
+                    const t = previewTheme;
+                    setPreviewTheme(null);
+                    handleUseVariation(t);
+                  }}
+                >
+                  Usar este estilo
+                </button>
+              </div>
+            </div>
+            <div className="viewer-body">
+              <iframe sandbox="allow-scripts" srcDoc={buildFlowHtml(previewTheme)} title={previewTheme.name} />
             </div>
           </div>
         </div>
